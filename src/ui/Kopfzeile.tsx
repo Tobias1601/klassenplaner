@@ -1,0 +1,55 @@
+import { abmelden } from "../auth/anmeldung";
+import { demoBeenden } from "../start";
+import { allesVerwerfen, hell, klarnamen, kontoName, phase, speicher } from "../zustand";
+import { link } from "./route";
+import { Symbol } from "./symbole";
+
+export function Kopfzeile() {
+  const angemeldet = phase.value === "bereit" || phase.value === "einrichtung";
+  const demo = speicher.value?.art === "demo";
+
+  const raus = async () => {
+    await allesVerwerfen();
+    if (demo) demoBeenden();
+    else await abmelden();
+  };
+
+  return (
+    <header class="kopf">
+      <a class="marke" href={link("heute")}>
+        <span class="logo" aria-hidden="true">P4D</span>
+        <span>Planer</span>
+        {demo && <span class="etikett warn">Demo</span>}
+      </a>
+      <div class="kopf-rechts">
+        {angemeldet && (
+          <button
+            type="button"
+            class={"symbolknopf" + (klarnamen.value ? "" : " an")}
+            onClick={() => (klarnamen.value = !klarnamen.value)}
+            aria-pressed={!klarnamen.value}
+            title={klarnamen.value ? "Namen ausblenden, nur Kürzel zeigen (Alt+K)" : "Namen wieder zeigen (Alt+K)"}
+          >
+            <Symbol name={klarnamen.value ? "auge" : "augeZu"} />
+            <span class="nur-breit">{klarnamen.value ? "Namen" : "Nur Kürzel"}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          class="symbolknopf"
+          onClick={() => (hell.value = !hell.value)}
+          title={hell.value ? "Dunkles Design" : "Helles Design"}
+          aria-label={hell.value ? "Dunkles Design einschalten" : "Helles Design einschalten"}
+        >
+          <Symbol name={hell.value ? "mond" : "sonne"} />
+        </button>
+        {angemeldet && (
+          <button type="button" class="symbolknopf" onClick={raus} title={`${kontoName.value} – ${demo ? "Demo beenden" : "Abmelden"}`}>
+            <Symbol name="raus" />
+            <span class="nur-breit">{demo ? "Demo beenden" : "Abmelden"}</span>
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}

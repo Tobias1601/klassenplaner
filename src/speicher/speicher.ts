@@ -1,0 +1,66 @@
+/**
+ * Einheitlicher Zugriff auf die Daten – egal ob OneDrive oder Demo (nur Entwicklung).
+ * Setzt GeaendertAm/GeaendertVon automatisch.
+ */
+import type { DateiSchluessel, Zeile } from "../daten/schema";
+import type { Blatt } from "../import/blatt";
+
+export interface PruefErgebnis {
+  /** Dateien/Ordner, die fehlen (Pfade relativ zum Wurzelordner) */
+  fehlend: string[];
+}
+
+/** Eine Datei oder ein Ordner zum Verlinken. */
+export interface DateiEintrag {
+  id: string;
+  driveId: string;
+  name: string;
+  webUrl: string;
+  ordner: boolean;
+  geaendert?: string;
+}
+
+/** Wo gesucht/geblättert wird. */
+export type OrdnerZiel = "p4d" | "meine" | "geteilt" | { driveId: string; id: string; name: string };
+
+export interface Speicher {
+  readonly art: "onedrive" | "demo";
+  /** Wer gerade arbeitet (für GeaendertVon) */
+  bearbeiter: string;
+  pruefen(): Promise<PruefErgebnis>;
+  einrichten(fortschritt: (schritt: string) => void): Promise<void>;
+  lesen(datei: DateiSchluessel, tabelle: string): Promise<Zeile[]>;
+  /** `von` ersetzt den Bearbeiter in GeaendertVon (z. B. „Import“). */
+  anhaengen(datei: DateiSchluessel, tabelle: string, zeilen: Zeile[], von?: string): Promise<Zeile[]>;
+  /** Ändert eine Zeile; wirft KonfliktFehler, wenn sie inzwischen jemand anderes geändert hat. */
+  aendern(datei: DateiSchluessel, tabelle: string, alt: Zeile, neu: Zeile, von?: string): Promise<Zeile>;
+  /** Löscht eine Zeile; wirft KonfliktFehler, wenn sie inzwischen geändert wurde. */
+  loeschen(datei: DateiSchluessel, tabelle: string, alt: Zeile): Promise<void>;
+  /** Link zum Öffnen der Datei in Excel (Browser) oder null */
+  dateiLink(datei: DateiSchluessel): Promise<string | null>;
+  /** Inhalt eines Ordners (Ordner zuerst, dann nach Name). */
+  dateienIn(ziel: OrdnerZiel): Promise<DateiEintrag[]>;
+  /** Suche über eigene und freigegebene Dateien. */
+  dateienSuchen(text: string): Promise<DateiEintrag[]>;
+  /**
+   * Lädt eine Datei in einen Unterordner des P4D-Ordners (Standard „Material“, „{jahr}“ wird ersetzt).
+   * Der Name muss vorher geschützt sein (keine Kindernamen).
+   */
+  dateiHochladen(datei: File, name: string, ordner?: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag>;
+  /** Liest alle Blätter einer (alten) Excel-Mappe nur lesend – für den Import. */
+  blaetterLesen(datei: DateiEintrag): Promise<Blatt[]>;
+  /** Sitzungen schließen, Zwischenspeicher leeren */
+  beenden(): Promise<void>;
+}
+
+export function zeitstempel(): string {
+  return new Date().toISOString().slice(0, 19);
+}
+
+export function mitMeta(z: Zeile, bearbeiter: string): Zeile {
+  return { ...z, GeaendertAm: zeitstempel(), GeaendertVon: bearbeiter };
+}
+
+export function sortiert(e: DateiEintrag[]): DateiEintrag[] {
+  return [...e].sort((a, b) => Number(b.ordner) - Number(a.ordner) || a.name.localeCompare(b.name, "de"));
+}

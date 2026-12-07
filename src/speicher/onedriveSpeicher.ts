@@ -1,0 +1,235 @@
+import { Arbeitsmappe } from "../graph/arbeitsmappe";
+import { GraphClient, KonfliktFehler } from "../graph/client";
+import { LEERE_MAPPE_BASE64 } from "../graph/leereMappe";
+import { base64ZuBytes, OneDrive, wurzelAnlegen, wurzelFinden, type DriveItem, type Wurzel } from "../graph/onedrive";
+import { DATEIEN, ORDNER, datei, dateiPfade, mitJahr, tabelle, type DateiSchluessel, type Zeile } from "../daten/schema";
+import type { Blatt } from "../import/blatt";
+import { xlsxLesen } from "../import/xlsxLesen";
+import { mitMeta, sortiert, type DateiEintrag, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
+
+function eintrag(x: DriveItem): DateiEintrag | null {
+  const r = x.remoteItem;
+  const driveId = r?.parentReference?.driveId ?? x.parentReference?.driveId;
+  const webUrl = r?.webUrl ?? x.webUrl;
+  if (!driveId || !webUrl) return null;
+  return {
+    id: r?.id ?? x.id,
+    driveId,
+    name: r?.name ?? x.name,
+    webUrl,
+    ordner: !!(r ? r.folder : x.folder),
+    geaendert: (r?.lastModifiedDateTime ?? x.lastModifiedDateTime)?.slice(0, 10),
+  };
+}
+
+const liste = (v: DriveItem[]) => v.map(eintrag).filter((e): e is DateiEintrag => !!e);
+
+/**
+ * Speicher im OneDrive. Der P4D-Ordner kann im eigenen OneDrive liegen oder von jemand anderem
+ * geteilt sein – alle Zugriffe laufen relativ zu diesem Ordner.
+ */
+export class OneDriveSpeicher implements Speicher {
+  readonly art = "onedrive" as const;
+  private wurzel: Wurzel | null = null;
+  private drive: OneDrive | null = null;
+  /** eine Arbeitsmappe (und Sitzung) pro Datei – mehrere Schlüssel teilen sich eine Datei */
+  private mappen = new Map<string, Arbeitsmappe>();
+  /** Kopfzeilen je Tabelle, wie sie in der Datei stehen (Spalten dürfen von Hand umsortiert sein). */
+  private koepfe = new Map<string, string[]>();
+
+  constructor(
+    private g: GraphClient,
+    private wurzelName: string,
+    private jahr: string,
+    public bearbeiter: string,
+  ) {}
+
+  /** Liegt der Ordner im eigenen OneDrive (true) oder ist er geteilt (false)? null = noch nicht gefunden. */
+  get eigenerOrdner(): boolean | null {
+    return this.wurzel ? this.wurzel.eigen : null;
+  }
+
+  private async ordner(): Promise<OneDrive | null> {
+    if (this.drive) return this.drive;
+    this.wurzel = await wurzelFinden(this.g, this.wurzelName);
+    if (this.wurzel) this.drive = new OneDrive(this.g, this.wurzel.ort);
+    return this.drive;
+  }
+
+  private async sicher(): Promise<OneDrive> {
+    const d = await this.ordner();
+    if (!d) throw new Error(`Der Ordner „${this.wurzelName}“ wurde nicht gefunden.`);
+    return d;
+  }
+
+  private rel(pfad: string): string {
+    return mitJahr(pfad, this.jahr);
+  }
+
+  private async mappe(schluessel: DateiSchluessel): Promise<Arbeitsmappe> {
+    const pfad = this.rel(datei(schluessel).pfad);
+    let m = this.mappen.get(pfad);
+    if (!m) {
+      const d = await this.sicher();
+      const item = await d.element(pfad);
+      if (!item) throw new Error(`Datei fehlt: ${pfad}. Bitte „Einrichten“ ausführen.`);
+      m = new Arbeitsmappe(this.g, d.elementAdresse(item.id));
+      this.mappen.set(pfad, m);
+    }
+    return m;
+  }
+
+  async pruefen(): Promise<PruefErgebnis> {
+    const pfade = [...ORDNER, ...dateiPfade()].map((p) => this.rel(p));
+    const d = await this.ordner();
+    if (!d) return { fehlend: ["(Ordner selbst)", ...pfade] };
+    const da = await Promise.all(pfade.map((p) => d.element(p)));
+    return { fehlend: pfade.filter((_, i) => !da[i]) };
+  }
+
+  /** Legt fehlende Ordner und Dateien an. Vorhandenes wird nie überschrieben. */
+  async einrichten(fortschritt: (schritt: string) => void): Promise<void> {
+    let d = await this.ordner();
+    if (!d) {
+      fortschritt(`Ordner „${this.wurzelName}“ in deinem OneDrive anlegen …`);
+      this.wurzel = await wurzelAnlegen(this.g, this.wurzelName);
+      d = this.drive = new OneDrive(this.g, this.wurzel.ort);
+    } else {
+      fortschritt(`Ordner „${this.wurzelName}“ gefunden${this.wurzel?.eigen ? "" : " (geteilt)"}.`);
+    }
+    for (const o of ORDNER) await d.ordnerSicherstellen(this.rel(o));
+    const vorlage = base64ZuBytes(LEERE_MAPPE_BASE64);
+    for (const roh of dateiPfade()) {
+      const pfad = this.rel(roh);
+      const tabellen = DATEIEN.filter((x) => x.pfad === roh).flatMap((x) => x.tabellen.map((tab) => ({ schl: x.schluessel, tab })));
+      const vorhanden = await d.element(pfad);
+      const item = vorhanden ?? (fortschritt(`${pfad} anlegen …`), await d.hochladen(pfad, vorlage, { nurNeu: true }));
+      const m = new Arbeitsmappe(this.g, d.elementAdresse(item.id));
+      try {
+        // In vorhandenen Dateien nur fehlende Tabellen ergänzen – Daten bleiben unberührt.
+        const da = vorhanden ? new Set(await m.tabellenNamen()) : new Set<string>();
+        // Eine Datei gleichen Namens, die keine einzige App-Tabelle enthält, ist vermutlich eine alte
+        // eigene Mappe (z. B. das frühere Google-Sheet als Excel) – die wird NIE verändert.
+        if (vorhanden && !tabellen.some(({ tab }) => da.has(tab.name))) {
+          throw new Error(
+            `„${pfad}“ gibt es schon, aber es ist keine Datei der App (vielleicht deine alte Mappe). ` +
+              `Sie bleibt unverändert. Bitte benenne sie um (z. B. „ALT_${pfad.split("/").pop()}“) oder verschiebe sie aus dem Ordner „${this.wurzelName}“ und richte dann nochmal ein.`,
+          );
+        }
+        const fehlen = tabellen.filter(({ tab }) => !da.has(tab.name));
+        if (vorhanden && !fehlen.length) {
+          fortschritt(`${pfad} ist vollständig – bleibt unverändert.`);
+          continue;
+        }
+        if (vorhanden) fortschritt(`${pfad}: fehlende Tabellen ergänzen …`);
+        for (const { schl, tab } of fehlen) {
+          fortschritt(`  Tabelle ${tab.name}`);
+          let start = (tab.start ?? []).map((z) => mitMeta(z, this.bearbeiter));
+          if (schl === "einstellungen" && tab.name === "Personen") {
+            start = [mitMeta({ Kuerzel: "P1", Anzeigename: this.bearbeiter, Konto: this.bearbeiter, Aktiv: true }, this.bearbeiter)];
+          }
+          await m.tabelleAnlegen(tab, start);
+        }
+        if (!vorhanden) await m.blattLoeschen("Start");
+      } finally {
+        await m.schliessen();
+      }
+    }
+    fortschritt("Fertig.");
+  }
+
+  async lesen(schluessel: DateiSchluessel, name: string): Promise<Zeile[]> {
+    const m = await this.mappe(schluessel);
+    const inhalt = await m.lesen(tabelle(schluessel, name));
+    this.koepfe.set(`${schluessel}/${name}`, inhalt.kopf);
+    return inhalt.zeilen.map((z) => z.zeile);
+  }
+
+  private async kopf(schluessel: DateiSchluessel, name: string): Promise<string[]> {
+    const k = this.koepfe.get(`${schluessel}/${name}`);
+    if (k) return k;
+    await this.lesen(schluessel, name);
+    return this.koepfe.get(`${schluessel}/${name}`)!;
+  }
+
+  async anhaengen(schluessel: DateiSchluessel, name: string, zeilen: Zeile[], von?: string): Promise<Zeile[]> {
+    const m = await this.mappe(schluessel);
+    const neu = zeilen.map((z) => mitMeta(z, von ?? this.bearbeiter));
+    await m.anhaengen(tabelle(schluessel, name), await this.kopf(schluessel, name), neu);
+    return neu;
+  }
+
+  async aendern(schluessel: DateiSchluessel, name: string, alt: Zeile, neu: Zeile, von?: string): Promise<Zeile> {
+    const schema = tabelle(schluessel, name);
+    const id = alt[schema.spalten[0][0]];
+    if (typeof id !== "string" || !id) throw new KonfliktFehler("Eintrag ohne ID kann nicht geändert werden.");
+    const m = await this.mappe(schluessel);
+    return m.aendern(schema, id, (alt.GeaendertAm as string | null) ?? null, mitMeta(neu, von ?? this.bearbeiter));
+  }
+
+  async loeschen(schluessel: DateiSchluessel, name: string, alt: Zeile): Promise<void> {
+    const schema = tabelle(schluessel, name);
+    const id = alt[schema.spalten[0][0]];
+    if (typeof id !== "string" || !id) throw new KonfliktFehler("Eintrag ohne ID kann nicht gelöscht werden.");
+    const m = await this.mappe(schluessel);
+    await m.loeschen(schema, id, (alt.GeaendertAm as string | null) ?? null);
+  }
+
+  async dateiLink(schluessel: DateiSchluessel): Promise<string | null> {
+    const d = await this.ordner();
+    const item = d ? await d.element(this.rel(datei(schluessel).pfad)) : null;
+    return item?.webUrl ?? null;
+  }
+
+  async dateienIn(ziel: OrdnerZiel): Promise<DateiEintrag[]> {
+    const felder = "?$top=500";
+    let adresse: string;
+    if (ziel === "geteilt") {
+      const r = await this.g.json<{ value: DriveItem[] }>("/me/drive/sharedWithMe");
+      return sortiert(liste(r.value));
+    }
+    if (ziel === "meine") adresse = "/me/drive/root/children";
+    else if (ziel === "p4d") adresse = (await this.sicher()).adresse("") + "/children";
+    else adresse = `/drives/${ziel.driveId}/items/${ziel.id}/children`;
+    // große Ordner kommen seitenweise
+    const alle: DriveItem[] = [];
+    let naechste: string | undefined = adresse + felder;
+    for (let i = 0; naechste && i < 50; i++) {
+      const r: { value: DriveItem[]; "@odata.nextLink"?: string } = await this.g.json(naechste);
+      alle.push(...r.value);
+      naechste = r["@odata.nextLink"];
+    }
+    return sortiert(liste(alle));
+  }
+
+  async dateienSuchen(text: string): Promise<DateiEintrag[]> {
+    const q = encodeURIComponent(text.replace(/'/g, "''"));
+    const r = await this.g.json<{ value: DriveItem[] }>(`/me/drive/search(q='${q}')?$top=50`);
+    return liste(r.value).sort((a, b) => (b.geaendert ?? "").localeCompare(a.geaendert ?? ""));
+  }
+
+  async dateiHochladen(datei: File, name: string, ordner = "Material", fortschritt?: (anteil: number) => void): Promise<DateiEintrag> {
+    const d = await this.sicher();
+    const rel = this.rel(ordner);
+    await d.ordnerSicherstellen(rel);
+    const item = await d.hochladenNeu(rel + "/" + name, datei, fortschritt);
+    const e = eintrag(item.parentReference?.driveId ? item : { ...item, parentReference: { driveId: d.wurzel.driveId } });
+    if (!e) throw new Error("Hochgeladen, aber ohne Link.");
+    return e;
+  }
+
+  async blaetterLesen(datei: DateiEintrag): Promise<Blatt[]> {
+    if (!/\.xlsx$/i.test(datei.name)) {
+      throw new Error(`„${datei.name}“ ist keine Excel-Datei (.xlsx). Google Sheets bitte vorher als Excel herunterladen.`);
+    }
+    // nur herunterladen und im Browser lesen – die Excel-Schnittstelle lehnt Google-Exporte teils als „beschädigt“ ab
+    const res = await this.g.anfrage(`/drives/${datei.driveId}/items/${datei.id}/content`);
+    return xlsxLesen(new Uint8Array(await res.arrayBuffer()));
+  }
+
+  async beenden(): Promise<void> {
+    await Promise.all([...this.mappen.values()].map((m) => m.schliessen()));
+    this.mappen.clear();
+    this.koepfe.clear();
+  }
+}

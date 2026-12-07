@@ -1,0 +1,517 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { heute, kalenderwoche, kurz, montagDerSW, mitWochentag, plusTage, schulwoche, WOCHENTAGE } from "../../daten/datum";
+import type { Zeile } from "../../daten/schema";
+import { aendern, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../../daten/store";
+import { namensliste } from "../../zustand";
+import { linksIn } from "../../daten/links";
+import { LinkKnopf } from "../DateiWahl";
+import { Verknuepfungen } from "../Verknuepfungen";
+import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useListe } from "../gemeinsam";
+import { fachFarbe } from "../farben";
+import { geburtstage, periodeVon, zellenFuerTag, type Zelle } from "../planerLogik";
+import { gehe, link } from "../route";
+
+export function Woche({ sw: swWahl }: { sw: number | null }) {
+  const h = heute();
+  const sw = swWahl && swWahl > 0 ? swWahl : Math.max(1, schulwoche(h));
+  const mo = montagDerSW(sw);
+  const tage = [0, 1, 2, 3, 4].map((i) => plusTage(mo, i));
+  const fr = tage[4];
+
+  const raster = useTabelle("einstellungen", "Stundenraster");
+  const plan = useTabelle("einstellungen", "Stundenplan");
+  const perioden = useTabelle("einstellungen", "Perioden") ?? [];
+  const stunden = useTabelle("planer", "Stunden");
+  const termine = useTabelle("planer", "Termine");
+  const wochen = useTabelle("planer", "Wochen");
+  const faecher = useFaecher();
+  const [bearbeite, setBearbeite] = useState<string | null>(null); // "datum|stunde"
+  const [uebersicht, setUebersicht] = useState(false);
+
+  // Pfeiltasten wechseln die Woche (wenn nicht gerade getippt wird)
+  useEffect(() => {
+    const taste = (e: KeyboardEvent) => {
+      const ziel = e.target as HTMLElement;
+      if (ziel.closest("input, textarea, select")) return;
+      if (e.key === "ArrowLeft") gehe("woche", Math.max(1, sw - 1));
+      if (e.key === "ArrowRight") gehe("woche", sw + 1);
+    };
+    window.addEventListener("keydown", taste);
+    return () => window.removeEventListener("keydown", taste);
+  }, [sw]);
+
+  if (!raster || !plan || !stunden || !termine || !wochen) return <Laden />;
+
+  const schulfrei = new Map(termine.filter((t) => t.Art === "Schulfrei").map((t) => [String(t.Datum), String(t.Text ?? "schulfrei")]));
+  const freiMarkieren = (d: string) => {
+    const t = window.prompt(`${mitWochentag(d)} als frei markieren – Grund (z. B. Feiertag, Ferien, schulautonom):`, "schulfrei");
+    if (t === null) return;
+    void neu("planer", "Termine", [{ Datum: d, Uhrzeit: null, Text: schuetzen(t.trim() || "schulfrei"), Art: "Schulfrei" }]).catch(() => undefined);
+  };
+  const freiAufheben = (d: string) => {
+    if (!window.confirm(`${mitWochentag(d)} ist doch kein freier Tag?`)) return;
+    for (const t of termine.filter((x) => x.Art === "Schulfrei" && x.Datum === d)) void loeschen("planer", "Termine", t).catch(() => undefined);
+  };
+  const periode = periodeVon(sw, perioden);
+  const wochenZeile = wochen.find((x) => Number(x.SW) === sw) ?? null;
+
+  return (
+    <Seite
+      titel={
+        <>
+          SW {sw} <span class="leise">· KW {kalenderwoche(mo)} · Periode {periode ?? "–"} · {kurz(mo)}–{kurz(fr, true)}</span>
+        </>
+      }
+      aktionen={
+        <>
+          <a class="knopf" href={link("woche", Math.max(1, sw - 1))} title="Vorige Woche (←)">←</a>
+          <a class="knopf" href={link("woche", schulwoche(h))}>Heute</a>
+          <a class="knopf" href={link("woche", sw + 1)} title="Nächste Woche (→)">→</a>
+          <WochenSprung sw={sw} perioden={perioden} uebersicht={uebersicht} setUebersicht={setUebersicht} />
+        </>
+      }
+    >
+      {uebersicht && (
+        <Jahresuebersicht sw={sw} heuteSW={schulwoche(h)} perioden={perioden} wochen={wochen} termine={termine} waehle={(x) => { setUebersicht(false); gehe("woche", x); }} />
+      )}
+      <div class="woche-layout">
+        <div class="wochenraster" style={{ gridTemplateColumns: `4.5rem repeat(5, minmax(0, 1fr))` }}>
+          <div class="kopfzelle" />
+          {tage.map((d, i) => (
+            <div key={d} class={"kopfzelle" + (d === h ? " heute" : "") + (schulfrei.has(d) ? " frei" : "")}>
+              {WOCHENTAGE[i]} <span class="leise">{kurz(d)}</span>
+              {schulfrei.has(d) ? (
+                <div class="etikett frei-etikett">
+                  {zumBearbeiten(schulfrei.get(d)!)}
+                  <button type="button" class="frei-weg" title="Doch kein freier Tag" aria-label="Freien Tag aufheben" onClick={() => freiAufheben(d)}>✕</button>
+                </div>
+              ) : (
+                <button type="button" class="frei-knopf" title="Diesen Tag als frei markieren (Feiertag, Ferien …)" onClick={() => freiMarkieren(d)}>
+                  als frei markieren
+                </button>
+              )}
+            </div>
+          ))}
+          {raster.map((r) => {
+            const nr = String(r.Nr);
+            const ersteStunde = String(raster.find((x) => x.Art !== "Pause")?.Nr ?? "") === nr;
+            const pause = r.Art === "Pause";
+            return [
+              <div key={"z" + nr} class={"zeitzelle" + (pause ? " pause" : "")}>
+                <strong>{pause ? "Pause" : nr + "."}</strong>
+                <span class="leise klein">{String(r.Beginn)}–{String(r.Ende)}</span>
+              </div>,
+              ...tage.map((d) => {
+                const z = zellenFuerTag(d, [r], plan, stunden)[0];
+                const schluessel = `${d}|${nr}`;
+                return (
+                  <StundenZelle
+                    key={schluessel}
+                    zelle={z}
+                    pause={pause}
+                    frei={schulfrei.has(d)}
+                    freiText={ersteStunde ? schulfrei.get(d) ?? "" : ""}
+                    heute={d === h}
+                    farbe={z.fach ? fachFarbe(faecher.get(z.fach)) : ""}
+                    fachName={String(faecher.get(z.fach)?.Name ?? z.fach)}
+                    offen={bearbeite === schluessel}
+                    oeffnen={() => setBearbeite(schluessel)}
+                    schliessen={() => setBearbeite(null)}
+                  />
+                );
+              }),
+            ];
+          })}
+        </div>
+
+        <aside class="woche-seite">
+          <WochenInfo sw={sw} mo={mo} periode={periode} wochen={wochen} />
+          <section class="karte kompakt">
+            <h2>Dateien SW {sw}</h2>
+            <Verknuepfungen
+              zielTyp="Woche"
+              zielId={wochenZeile ? String(wochenZeile.ID) : null}
+              sicherstellen={async () => {
+                const [z] = await neu("planer", "Wochen", [
+                  { SW: sw, KW: kalenderwoche(mo), Montag: mo, Periode: periode, Info: null, OrdnerId: null },
+                ], true);
+                return String(z.ID);
+              }}
+              hochladenNach={`{jahr}/Schulwochen/Periode ${periode ?? 0}/SW ${sw} _ KW ${kalenderwoche(mo)}`}
+              leer="Präsentationen, Arbeitsblätter … für diese Woche."
+            />
+          </section>
+          <WochenTermine tage={tage} termine={termine} />
+          <Periodenuebersicht periode={periode} perioden={perioden} termine={termine} />
+        </aside>
+      </div>
+    </Seite>
+  );
+}
+
+function StundenZelle(p: {
+  zelle: Zelle;
+  pause: boolean;
+  frei: boolean;
+  /** auf freien Tagen in der ersten Stunde: „Feiertag – schulfrei“ */
+  freiText?: string;
+  heute: boolean;
+  farbe: string;
+  fachName: string;
+  offen: boolean;
+  oeffnen: () => void;
+  schliessen: () => void;
+}) {
+  const z = p.zelle;
+  const klassen = ["stundenzelle", p.pause && "pause", p.frei && "frei", p.heute && "heute", z.entfaellt && "entfaellt", z.markiert && !p.pause && "grau"]
+    .filter(Boolean)
+    .join(" ");
+  if (p.offen) return <ZellEditor zelle={z} pause={p.pause} schliessen={p.schliessen} />;
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      class={klassen}
+      style={{ "--fach": p.farbe || "transparent" }}
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest("a")) p.oeffnen();
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+          e.preventDefault();
+          p.oeffnen();
+        }
+      }}
+    >
+      {p.freiText && <span class="frei-text">{zumBearbeiten(p.freiText)}</span>}
+      {z.fach && !p.frei && (
+        <span class="fachname">
+          {z.markiert ? "*" : ""}
+          {p.fachName}
+          {z.entfaellt && " – entfällt"}
+        </span>
+      )}
+      {z.text && (
+        <span class="text">
+          <Txt t={z.text} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ZellEditor(p: { zelle: Zelle; pause: boolean; schliessen: () => void }) {
+  const z = p.zelle;
+  const faecher = useTabelle("einstellungen", "Faecher") ?? [];
+  const [text, setText] = useState(zumBearbeiten(z.text));
+  const [fach, setFach] = useState(z.eintrag?.Fach ? String(z.eintrag.Fach) : "");
+  const [entfaellt, setEntfaellt] = useState(z.entfaellt);
+  const [grau, setGrau] = useState(z.markiert);
+  const [speichert, setSpeichert] = useState(false);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useAutoHoehe(ref, text);
+  useEffect(() => ref.current?.focus(), []);
+
+  const speichern = async () => {
+    // Grau aufheben, obwohl der Stundenplan grau ist → Fach festhalten, damit der Eintrag selbst entscheidet
+    const fachNeu = fach || (!grau && z.markiert && z.fach ? z.fach : "");
+    const werte: Zeile = { Text: schuetzen(text.trim()), Fach: fachNeu || null, Entfaellt: entfaellt, Markiert: grau };
+    const unveraendert =
+      (werte.Text || "") === z.text && (fachNeu || "") === String(z.eintrag?.Fach ?? "") && entfaellt === z.entfaellt && grau === z.markiert;
+    if (unveraendert) return p.schliessen();
+    setSpeichert(true);
+    try {
+      if (z.eintrag) await aendern("planer", "Stunden", z.eintrag, werte);
+      else await neu("planer", "Stunden", [{ Datum: z.datum, Stunde: z.stunde, ...werte }]);
+      p.schliessen();
+    } catch {
+      setSpeichert(false);
+    }
+  };
+
+  return (
+    <div
+      class="stundenzelle editor"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") p.schliessen();
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void speichern();
+      }}
+    >
+      <textarea
+        ref={ref}
+        rows={3}
+        class="auto-hoehe"
+        value={text}
+        placeholder={p.pause ? "z. B. Buddytreffen" : "Was ist geplant?"}
+        onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+      />
+      {!p.pause && (
+        <div class="zeile">
+          <select value={fach} onChange={(e) => setFach((e.target as HTMLSelectElement).value)} title="Fach für diese Stunde ändern">
+            <option value="">Fach laut Stundenplan</option>
+            {faecher.map((f) => (
+              <option key={String(f.Kuerzel)} value={String(f.Kuerzel)}>
+                {String(f.Name)}
+              </option>
+            ))}
+          </select>
+          <label class="klein">
+            <input type="checkbox" checked={entfaellt} onChange={(e) => setEntfaellt((e.target as HTMLInputElement).checked)} /> entfällt
+          </label>
+          <label class="klein" title="Stunde grau zeigen – unterrichten wir nicht">
+            <input type="checkbox" checked={grau} onChange={(e) => setGrau((e.target as HTMLInputElement).checked)} /> grau (nicht wir)
+          </label>
+        </div>
+      )}
+      <div class="zeile">
+        <button type="button" class="knopf haupt" disabled={speichert} onClick={speichern}>
+          Speichern
+        </button>
+        <button type="button" class="knopf" onClick={p.schliessen}>
+          Abbrechen
+        </button>
+        <LinkKnopf feld={ref} wert={text} setWert={setText} />
+      </div>
+      <span class="leise klein">Strg+Enter speichert · Esc bricht ab</span>
+    </div>
+  );
+}
+
+function WochenInfo(p: { sw: number; mo: string; periode: number | null; wochen: Zeile[] }) {
+  const w = p.wochen.find((x) => Number(x.SW) === p.sw) ?? null;
+  const gespeichert = zumBearbeiten(String(w?.Info ?? ""));
+  const [info, setInfo] = useState(gespeichert);
+  useEffect(() => setInfo(gespeichert), [gespeichert]);
+  const feld = useRef<HTMLTextAreaElement>(null);
+  useAutoHoehe(feld, info);
+
+  const speichern = async (v = info) => {
+    if (v === gespeichert) return;
+    const wert = schuetzen(v.trim());
+    if (w) await aendern("planer", "Wochen", w, { Info: wert });
+    else
+      await neu("planer", "Wochen", [
+        { SW: p.sw, KW: kalenderwoche(p.mo), Montag: p.mo, Periode: p.periode, Info: wert, OrdnerId: null },
+      ]);
+  };
+
+  return (
+    <section class="karte kompakt">
+      <h2>Info SW {p.sw}</h2>
+      <textarea
+        ref={feld}
+        rows={3}
+        class="auto-hoehe"
+        value={info}
+        placeholder="Termine, Hinweise, Fristen dieser Woche …"
+        onInput={(e) => setInfo((e.target as HTMLTextAreaElement).value)}
+        onBlur={() => void speichern().catch(() => undefined)}
+      />
+      {(info.includes("https://") || info.includes("#/")) && (
+        <div class="link-liste">
+          {linksIn(info).map((l, i) => (
+            <DateiLink key={i} titel={l.titel} url={l.url} />
+          ))}
+        </div>
+      )}
+      <div class="zeile">
+        <LinkKnopf feld={feld} wert={info} setWert={setInfo} danach={(v) => void speichern(v).catch(() => undefined)} />
+        <span class="leise klein">Wird beim Verlassen des Feldes gespeichert.</span>
+      </div>
+    </section>
+  );
+}
+
+function WochenTermine(p: { tage: string[]; termine: Zeile[] }) {
+  const arten = useListe("TerminArt");
+  const [datum, setDatum] = useState(p.tage[0]);
+  const [zeit, setZeit] = useState("");
+  const [text, setText] = useState("");
+  const [art, setArt] = useState("Termin");
+  const textFeld = useRef<HTMLInputElement>(null);
+  useEffect(() => setDatum(p.tage[0]), [p.tage[0]]);
+
+  const von = p.tage[0];
+  const bis = plusTage(p.tage[4], 2);
+  const liste = p.termine.filter((t) => String(t.Datum) >= von && String(t.Datum) <= bis).sort((a, b) => String(a.Datum).localeCompare(String(b.Datum)));
+  const gebs = geburtstage(namensliste.value, von, bis);
+
+  const hinzufuegen = async (e: Event) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    await neu("planer", "Termine", [{ Datum: datum, Uhrzeit: zeit || null, Text: schuetzen(text.trim()), Art: art }]);
+    setText("");
+    setZeit("");
+  };
+
+  return (
+    <section class="karte kompakt">
+      <h2>Termine</h2>
+      <ul class="einfach termin-liste">
+        {liste.map((t) => (
+          <li key={String(t.ID)}>
+            <span class="datum">{mitWochentag(String(t.Datum))}</span>
+            <span>
+              {t.Uhrzeit ? <strong>{String(t.Uhrzeit)} </strong> : ""}
+              <Txt t={t.Text} /> {t.Art !== "Termin" && <span class="etikett">{String(t.Art)}</span>}
+            </span>
+            <Bestaetigen frage="Termin löschen?" onJa={() => void loeschen("planer", "Termine", t)}>
+              ✕
+            </Bestaetigen>
+          </li>
+        ))}
+        {gebs.map((g) => (
+          <li key={g.kuerzel}>
+            <span class="datum">{mitWochentag(g.datum)}</span>
+            <span>🎂 {kindName(g.kuerzel)}</span>
+          </li>
+        ))}
+        {!liste.length && !gebs.length && <li class="leise">Keine Termine.</li>}
+      </ul>
+      <form class="termin-form" onSubmit={hinzufuegen}>
+        <select value={datum} onChange={(e) => setDatum((e.target as HTMLSelectElement).value)} aria-label="Tag">
+          {p.tage.map((d) => (
+            <option key={d} value={d}>
+              {mitWochentag(d)}
+            </option>
+          ))}
+        </select>
+        <input type="time" value={zeit} onInput={(e) => setZeit((e.target as HTMLInputElement).value)} aria-label="Uhrzeit (optional)" />
+        <input ref={textFeld} class="ganz" type="text" placeholder="Neuer Termin …" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+        <select value={art} onChange={(e) => setArt((e.target as HTMLSelectElement).value)} aria-label="Art">
+          {(arten.length ? arten : ["Termin", "Frist", "Schulfrei"]).map((a) => (
+            <option key={a}>{a}</option>
+          ))}
+        </select>
+        <span class="zeile eng rechts-buendig">
+          <LinkKnopf feld={textFeld} wert={text} setWert={setText} />
+          <button class="knopf haupt" type="submit" aria-label="Termin hinzufügen" title="Termin hinzufügen">+</button>
+        </span>
+      </form>
+    </section>
+  );
+}
+
+/** größte Schulwoche laut Perioden (sonst 40) */
+function letzteSW(perioden: Zeile[]): number {
+  return Math.max(40, ...perioden.map((p) => Number(p.SWBis) || 0));
+}
+
+/** Springen: Periode wählen, Schulwoche wählen, Übersicht aller Wochen */
+function WochenSprung(p: { sw: number; perioden: Zeile[]; uebersicht: boolean; setUebersicht: (v: boolean) => void }) {
+  const per = [...p.perioden].sort((a, b) => Number(a.Nr) - Number(b.Nr));
+  const aktuell = periodeVon(p.sw, per);
+  const max = letzteSW(per);
+  const gruppen = per.length
+    ? per.map((x) => ({ titel: `Periode ${x.Nr}`, von: Number(x.SWVon), bis: Number(x.SWBis) }))
+    : [{ titel: "Schuljahr", von: 1, bis: max }];
+  const ohnePeriode = Array.from({ length: max }, (_, i) => i + 1).filter((x) => !gruppen.some((g) => x >= g.von && x <= g.bis));
+  const option = (x: number) => (
+    <option key={x} value={x}>
+      SW {x} · {kurz(montagDerSW(x))}
+    </option>
+  );
+  return (
+    <>
+      {per.length > 0 && (
+        <select
+          class="sprung-wahl"
+          aria-label="Periode wählen"
+          value={aktuell ?? ""}
+          onChange={(e) => {
+            const x = per.find((z) => String(z.Nr) === (e.target as HTMLSelectElement).value);
+            if (x) gehe("woche", Number(x.SWVon));
+          }}
+        >
+          {aktuell === null && <option value="">Periode –</option>}
+          {per.map((x) => (
+            <option key={String(x.Nr)} value={String(x.Nr)}>
+              Periode {String(x.Nr)} · SW {String(x.SWVon)}–{String(x.SWBis)}
+            </option>
+          ))}
+        </select>
+      )}
+      <select class="sprung-wahl" aria-label="Schulwoche wählen" value={p.sw} onChange={(e) => gehe("woche", Number((e.target as HTMLSelectElement).value))}>
+        {gruppen.map((g) => (
+          <optgroup key={g.titel} label={g.titel}>
+            {Array.from({ length: g.bis - g.von + 1 }, (_, i) => option(g.von + i))}
+          </optgroup>
+        ))}
+        {ohnePeriode.length > 0 && <optgroup label="ohne Periode">{ohnePeriode.map(option)}</optgroup>}
+        {p.sw > max && option(p.sw)}
+      </select>
+      <button type="button" class={"knopf" + (p.uebersicht ? " haupt" : "")} aria-expanded={p.uebersicht} onClick={() => p.setUebersicht(!p.uebersicht)}>
+        Übersicht
+      </button>
+    </>
+  );
+}
+
+/** Alle Schulwochen nach Perioden – ein Klick springt hin. Punkt = Info vorhanden, grau = freie Tage. */
+function Jahresuebersicht(p: { sw: number; heuteSW: number; perioden: Zeile[]; wochen: Zeile[]; termine: Zeile[]; waehle: (sw: number) => void }) {
+  const per = [...p.perioden].sort((a, b) => Number(a.Nr) - Number(b.Nr));
+  const max = letzteSW(per);
+  const gruppen = per.length
+    ? per.map((x) => ({ titel: `Periode ${x.Nr}`, von: Number(x.SWVon), bis: Number(x.SWBis) }))
+    : [{ titel: "Schuljahr", von: 1, bis: max }];
+  const mitInfo = new Set(p.wochen.filter((w) => String(w.Info ?? "").trim()).map((w) => Number(w.SW)));
+  const freiTage = (sw: number) => {
+    const mo = montagDerSW(sw);
+    const fr = plusTage(mo, 4);
+    return new Set(p.termine.filter((t) => t.Art === "Schulfrei" && String(t.Datum) >= mo && String(t.Datum) <= fr).map((t) => t.Datum)).size;
+  };
+  return (
+    <section class="karte jahres-uebersicht">
+      {gruppen.map((g) => (
+        <div key={g.titel} class="periode-zeile">
+          <div class="periode-titel">
+            <strong>{g.titel}</strong>
+            <span class="leise klein">{kurz(montagDerSW(g.von))}–{kurz(plusTage(montagDerSW(g.bis), 4), true)}</span>
+          </div>
+          <div class="wochen-chips">
+            {Array.from({ length: g.bis - g.von + 1 }, (_, i) => g.von + i).map((x) => {
+              const frei = freiTage(x);
+              return (
+                <button
+                  type="button"
+                  key={x}
+                  class={["wochen-chip", x === p.sw && "an", x === p.heuteSW && "heute", frei >= 5 && "ganz-frei", frei > 0 && frei < 5 && "teils-frei"].filter(Boolean).join(" ")}
+                  title={`SW ${x} · KW ${kalenderwoche(montagDerSW(x))} · ${kurz(montagDerSW(x))}–${kurz(plusTage(montagDerSW(x), 4), true)}${frei ? ` · ${frei} freie${frei === 1 ? "r" : ""} Tag${frei === 1 ? "" : "e"}` : ""}${mitInfo.has(x) ? " · mit Info" : ""}`}
+                  onClick={() => p.waehle(x)}
+                >
+                  <span class="nr">{x}</span>
+                  <span class="datum">{kurz(montagDerSW(x))}</span>
+                  {mitInfo.has(x) && <span class="punkt" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <p class="leise klein">Zahl = Schulwoche, darunter der Montag. Punkt = Info zur Woche, grau = freie Tage. Heute ist eingerahmt.</p>
+    </section>
+  );
+}
+
+function Periodenuebersicht(p: { periode: number | null; perioden: Zeile[]; termine: Zeile[] }) {
+  const per = p.perioden.find((x) => Number(x.Nr) === p.periode);
+  if (!per) return null;
+  const von = montagDerSW(Number(per.SWVon));
+  const bis = plusTage(montagDerSW(Number(per.SWBis)), 6);
+  const liste = p.termine.filter((t) => String(t.Datum) >= von && String(t.Datum) <= bis).sort((a, b) => String(a.Datum).localeCompare(String(b.Datum)));
+  return (
+    <details class="karte kompakt">
+      <summary>
+        <strong>Periode {p.periode}</strong> <span class="leise">(SW {String(per.SWVon)}–{String(per.SWBis)}, {liste.length} Termine)</span>
+      </summary>
+      <ul class="einfach">
+        {liste.map((t) => (
+          <li key={String(t.ID)}>
+            <a href={link("woche", schulwoche(String(t.Datum)))}>SW {schulwoche(String(t.Datum))}</a>{" "}
+            <span class="datum">{mitWochentag(String(t.Datum))}</span> <Txt t={t.Text} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

@@ -1,0 +1,168 @@
+/**
+ * Demo-Speicher NUR für die Entwicklung: hält erfundene Daten im Arbeitsspeicher.
+ * Wird im fertigen Build nicht mitgeliefert (dynamischer Import nur bei import.meta.env.DEV).
+ */
+import { KonfliktFehler } from "../graph/client";
+import { DATEIEN, tabelle, type DateiSchluessel, type Zeile } from "../daten/schema";
+import { altLernbegleitung, altUebersicht } from "../demo/altMappen";
+import { DEMO_DATEN, DEMO_KINDER } from "../demo/beispielDaten";
+import type { Blatt } from "../import/blatt";
+import { mitMeta, sortiert, type DateiEintrag, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
+
+// Erfundene Dateien für die Demo (Links zeigen ins Leere).
+const D = "https://demo.invalid/";
+const f = (id: string, name: string, ordner = false): DateiEintrag => ({
+  id,
+  driveId: "demo",
+  name,
+  webUrl: D + encodeURIComponent(name),
+  ordner,
+  geaendert: "2026-11-20",
+});
+const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
+  p4d: [f("jahr", "2026-27", true), f("mat", "Material", true), f("nl", "Namensliste.xlsx")],
+  jahr: [f("sw", "Schulwochen", true), f("pl", "1_Übersicht.xlsx"), f("lb", "2_Lernbegleitung.xlsx")],
+  sw: [f("sw13", "SW13", true)],
+  sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
+  mat: [f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
+  meine: [f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("gd", "Google Drive Kopie", true)],
+  gd: [f("gdm", "Mathematik", true), f("gdd", "Deutsch", true), f("gd1", "Elternbrief Oktober.docx")],
+  // wie in echten Kopien: ein Bogen pro Kind, Name mit Unterstrich (erfundene Demo-Namen)
+  gdk: DEMO_KINDER.slice(0, 8).map((k, i) => f(`gdk${i}`, `KC1_Bewertungsbogen_${k.Vorname}.pdf`)),
+  gdm: [f("gd2", "Zahlenraum 100 Arbeitsblatt.pdf"), f("gd3", "KC1 Bewertungsbogen.pdf"), f("gdk", "KC1 Bögen", true)],
+  gdd: [f("gd4", "Lesepass.pdf"), f("gd5", "KC1 Bewertungsbogen.pdf"), f("gd6", "D-Ansagen.xlsx"), f("gkd", "Kompetenzcheck Deutsch 1", true)],
+  gkd: [f("gkd1", "KC1 Bildergeschichte Angabe.pdf"), f("gke", "Ergebnisse", true)],
+  // je Kind Bewertungsbogen als Word + PDF und die Korrektur als PDF (erfundene Demo-Namen); Kind 9 nur Word, dazu eine Vorlage
+  gke: [
+    ...DEMO_KINDER.slice(0, 8).flatMap((k, i) => [
+      f(`gke${i}w`, `Bewertungsbogen_${k.Vorname}.docx`),
+      f(`gke${i}p`, `Bewertungsbogen_${k.Vorname}.pdf`),
+      f(`gke${i}k`, `Korrektur_${k.Vorname}.pdf`),
+    ]),
+    f("gke8w", `Bewertungsbogen_${DEMO_KINDER[8].Vorname}.docx`),
+    f("gkev", "Vorlage Bewertungsbogen.docx"),
+  ],
+  alt: [f("alt1", "ALT_1_Übersicht.xlsx"), f("alt2", "ALT_2_Lernbegleitung.xlsx")],
+  u: [f("u1", "Englisch Story Time.pptx"), f("u2", "Sport Bodenübungen.pdf")],
+  geteilt: [f("t1", "Terminplan Schule 2026-27.xlsx"), f("t2", "Konferenzprotokoll.docx")],
+};
+
+export class DemoSpeicher implements Speicher {
+  readonly art = "demo" as const;
+  bearbeiter = "LA";
+  private daten = new Map<string, Zeile[]>();
+
+  constructor() {
+    for (const d of DATEIEN) {
+      for (const t of d.tabellen) {
+        const schl = `${d.schluessel}/${t.name}`;
+        const quelle = DEMO_DATEN[schl] ?? (t.start ?? []).map((z) => mitMeta(z, "LA"));
+        this.daten.set(schl, quelle.map((z) => ({ ...z })));
+      }
+    }
+    // erfundene Google-Drive-Links wie aus den alten Sheets (zum Ausprobieren von „Links umstellen“)
+    const g = (id: string, art = "file/d") => `https://${art === "document/d" ? "docs" : "drive"}.google.com/${art}/${id}/view?usp=sharing`;
+    this.daten.get("einstellungen/Schnellzugriff")!.push(
+      mitMeta({ ID: "sz-g1", Spalte: "Allgemein", Titel: "Elternbrief Oktober", ZielTyp: "URL", Ziel: g("1AbCdEfGhIjKlMnOpQrStUv", "document/d"), Reihenfolge: 9 }, "Import"),
+    );
+    this.daten.get("verknuepfungen/Verknuepfungen")!.push(
+      mitMeta({ ID: "vk-g1", ZielTyp: "Kind", ZielID: "K03", DriveItemId: null, Name: "Zahlenraum 100 Arbeitsblatt", Pfad: null, MimeTyp: null, Titel: "Zahlenraum 100 Arbeitsblatt", Url: g("1ZaHlEnRaUm100xxxxxxxxx") }, "Import"),
+      mitMeta({ ID: "vk-g6", ZielTyp: "Ergebnis", ZielID: "9qzo4868:K01", DriveItemId: null, Name: "KC1 Bewertungsbogen K01", Pfad: null, MimeTyp: null, Titel: "KC1 Bewertungsbogen", Url: g("1KcDeUtScHbOgEnxxxxxxxx", "document/d") }, "Import"),
+      mitMeta({ ID: "vk-g3", ZielTyp: "Kind", ZielID: "K07", DriveItemId: null, Name: "Elternbrief", Pfad: null, MimeTyp: null, Titel: "Elternbrief", Url: g("1ElTeRnBrIeFxxxxxxxxxxx") }, "Import"),
+      mitMeta({ ID: "vk-g4", ZielTyp: "Kind", ZielID: "K08", DriveItemId: null, Name: "drive.google.com", Pfad: null, MimeTyp: null, Titel: "", Url: g("1OhNeTiTeLxxxxxxxxxxxxx") }, "Import"),
+      mitMeta({ ID: "vk-g2", ZielTyp: "Kind", ZielID: "K05", DriveItemId: null, Name: "KC1 Bewertungsbogen", Pfad: null, MimeTyp: null, Titel: "KC1 Bewertungsbogen", Url: g("1KcEiNsBoGeNxxxxxxxxxxx") }, "Import"),
+    );
+    const tab = (gid: number) => `https://docs.google.com/spreadsheets/d/1DaNsAgEnxxxxxxxxxxxxxx/edit#gid=${gid}`;
+    this.daten.get("verknuepfungen/Verknuepfungen")!.push(
+      mitMeta({ ID: "vk-g5", ZielTyp: "Kind", ZielID: "K01", DriveItemId: null, Name: "D-Ansagen", Pfad: null, MimeTyp: null, Titel: "D-Ansagen", Url: tab(0) .replace("#gid=0", "") }, "Import"),
+    );
+    const st = this.daten.get("planer/Stunden")!;
+    if (st[1]) st[1] = { ...st[1], Text: `${st[1].Text ?? ""}\n[Ansage 1](${tab(11111)}) · [Ansage 2](${tab(22222)})`.trim() };
+    if (st[0]) st[0] = { ...st[0], Text: `${st[0].Text ?? ""}\n[Lesepass](${g("1LeSePaSsxxxxxxxxxxxxxx")}) · [Quiz](https://docs.google.com/forms/d/1QuIzFoRmUlArxxxxxxxx/viewform)`.trim() };
+  }
+
+  async pruefen(): Promise<PruefErgebnis> {
+    return { fehlend: [] };
+  }
+
+  async einrichten(fortschritt: (s: string) => void): Promise<void> {
+    fortschritt("Demo: nichts zu tun.");
+  }
+
+  private liste(d: DateiSchluessel, t: string): Zeile[] {
+    tabelle(d, t); // prüft, ob es die Tabelle gibt
+    if (!this.daten.has(`${d}/${t}`)) this.daten.set(`${d}/${t}`, []);
+    return this.daten.get(`${d}/${t}`)!;
+  }
+
+  private index(d: DateiSchluessel, t: string, alt: Zeile): number {
+    const idSpalte = tabelle(d, t).spalten[0][0];
+    const liste = this.liste(d, t);
+    const i = liste.findIndex((z) => z[idSpalte] === alt[idSpalte]);
+    if (i < 0) throw new KonfliktFehler("Dieser Eintrag wurde inzwischen gelöscht.");
+    if (liste[i].GeaendertAm !== alt.GeaendertAm) {
+      throw new KonfliktFehler("Dieser Eintrag wurde inzwischen von jemand anderem geändert.", liste[i]);
+    }
+    return i;
+  }
+
+  async lesen(d: DateiSchluessel, t: string): Promise<Zeile[]> {
+    await new Promise((r) => setTimeout(r, 50)); // wie ein Netzwerkzugriff
+    return this.liste(d, t).map((z) => ({ ...z }));
+  }
+
+  async anhaengen(d: DateiSchluessel, t: string, zeilen: Zeile[], von?: string): Promise<Zeile[]> {
+    const neu = zeilen.map((z) => mitMeta(z, von ?? this.bearbeiter));
+    this.liste(d, t).push(...neu.map((z) => ({ ...z })));
+    return neu;
+  }
+
+  async aendern(d: DateiSchluessel, t: string, alt: Zeile, neu: Zeile, von?: string): Promise<Zeile> {
+    const i = this.index(d, t, alt);
+    const liste = this.liste(d, t);
+    liste[i] = { ...liste[i], ...mitMeta(neu, von ?? this.bearbeiter) };
+    return { ...liste[i] };
+  }
+
+  async loeschen(d: DateiSchluessel, t: string, alt: Zeile): Promise<void> {
+    this.liste(d, t).splice(this.index(d, t, alt), 1);
+  }
+
+  async dateiLink(): Promise<string | null> {
+    return null;
+  }
+
+  async dateienIn(ziel: OrdnerZiel): Promise<DateiEintrag[]> {
+    const id = typeof ziel === "string" ? (ziel === "p4d" ? "p4d" : ziel) : ziel.id === "p4dl" ? "p4d" : ziel.id;
+    await new Promise((r) => setTimeout(r, 120));
+    return sortiert(DEMO_ORDNER[id] ?? []);
+  }
+
+  async dateienSuchen(text: string): Promise<DateiEintrag[]> {
+    const t = text.toLowerCase();
+    return Object.values(DEMO_ORDNER)
+      .flat()
+      .filter((e) => e.name.toLowerCase().includes(t));
+  }
+
+  async dateiHochladen(_datei: File, name: string, _ordner?: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag> {
+    for (const a of [0.3, 0.7, 1]) {
+      await new Promise((r) => setTimeout(r, 150));
+      fortschritt?.(a);
+    }
+    const e = f("neu" + Date.now(), name);
+    DEMO_ORDNER.mat.push(e);
+    return e;
+  }
+
+  async blaetterLesen(datei: DateiEintrag): Promise<Blatt[]> {
+    await new Promise((r) => setTimeout(r, 300));
+    if (/lernbegleitung/i.test(datei.name)) return altLernbegleitung();
+    if (/bersicht/i.test(datei.name)) return altUebersicht();
+    throw new Error(`Demo: „${datei.name}“ ist keine alte Mappe. Wähle „ALT_1_Übersicht.xlsx“ oder „ALT_2_Lernbegleitung.xlsx“.`);
+  }
+
+  async beenden(): Promise<void> {
+    this.daten.clear();
+  }
+}

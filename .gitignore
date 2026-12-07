@@ -1,0 +1,16 @@
+# Nie ins Repo: echte oder anonymisierte Referenzdaten, Namenslisten, Zuordnungen
+referenz/
+namen.txt
+zuordnung.csv
+pruefbericht.txt
+*.xlsx
+node_modules/
+dist/
+.DS_Store
+.venv/
+
+# lokale Arbeitsnotizen und Einstellungen – nicht veröffentlichen
+Startprompt*.md
+.claude/
+*.local
+.env*
