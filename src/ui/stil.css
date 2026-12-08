@@ -589,3 +589,5 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
 .namens-check { margin-top: 0.6rem; }
 .nc-liste { max-height: 18rem; overflow: auto; margin-top: 0.4rem; }
 .nc-liste li { padding: 0.15rem 0; border-bottom: 1px solid var(--linie, rgba(127,127,127,0.2)); overflow-wrap: anywhere; }
+.nc-wahl li { display: grid; gap: 0.25rem; padding: 0.4rem 0; }
+.nc-wahl .zeile { flex-wrap: wrap; }

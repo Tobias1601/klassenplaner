@@ -142,6 +142,10 @@ export class DemoSpeicher implements Speicher {
     );
     // Vorname, den es in der Demo-Klasse zweimal gibt → muss man selbst eindeutig machen
     if (st[4]) st[4] = { ...st[4], Text: `${st[4].Text ?? ""}\nMila bringt die Bücher zurück.`.trim() };
+    // … und eine Beobachtung, bei der das Kind der Zeile zeigt, wer gemeint ist
+    this.daten.get("lernbegleitung/Beobachtungen")?.push(
+      mitMeta({ ID: "b-mila", Datum: "2026-11-20", Kinder: "K21", Beobachtung: "Mila erklärt die Aufgabe ruhig.", Bereiche: null, Zeugnis: null, Einschaetzung: null, NextStep: null }, "Import"),
+    );
     this.daten.get("verknuepfungen/Verknuepfungen")!.push(
       mitMeta({ ID: "vk-sp1", ZielTyp: "Kind", ZielID: "K01", DriveItemId: "gke0p", Name: `Bewertungsbogen_${a.Vorname}.pdf`, Pfad: null, MimeTyp: "application/pdf", Titel: "Bewertungsbogen", Url: sp(`Google Drive Kopie/Deutsch/Kompetenzcheck Deutsch 1/Ergebnisse/Bewertungsbogen_${a.Vorname}.pdf`) }, "Import"),
       mitMeta({ ID: "vk-sp2", ZielTyp: "Kind", ZielID: "K02", DriveItemId: null, Name: "Weg.pdf", Pfad: null, MimeTyp: null, Titel: "Gibt es nicht mehr", Url: sp("Alt/Weg.pdf") }, "Import"),

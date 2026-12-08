@@ -37,6 +37,14 @@ const tabellen: Tabelle[] = [
     tabelle: "Verknuepfungen",
     zeilen: [{ ID: "v1", ZielTyp: "Kind", ZielID: "K01", DriveItemId: null, Name: "Bewertungsbogen_Alva.pdf", Titel: "Bogen", Url: SP + "?activeCell=%27A%27!A1" }],
   },
+  {
+    datei: "lernbegleitung",
+    tabelle: "Beobachtungen",
+    zeilen: [
+      { ID: "b1", Kinder: "K21", Beobachtung: "Mila hat Milas Heft vergessen" },
+      { ID: "b2", Kinder: "K13;K21", Beobachtung: "Mila streitet" },
+    ],
+  },
   { datei: "einstellungen", tabelle: "Listen", zeilen: [{ Liste: "LinkUmzug", Wert: `abc\t${SP}`, Reihenfolge: 0 }] },
 ];
 
@@ -46,7 +54,11 @@ describe("Namens-Check (erfundene Daten)", () => {
   });
 
   const dateien = new Map([[SP, { driveId: "b!dr", id: "01ITEM" }]]);
-  const erg = namenPruefen(tabellen, { pseudo, faecher: new Set(["D", "M", "Soziales Lernen", "Bruno Hörtest: Unterlagen"]), dateien });
+  const erg = namenPruefen(tabellen, {
+    pseudo,
+    kandidaten: (n) => liste.kandidaten(n),
+    festlegen: (t, n, k) => liste.festlegen(t, n, k),
+    faecher: new Set(["D", "M", "Soziales Lernen", "Bruno Hörtest: Unterlagen"]), dateien });
   const a = erg.aenderungen;
   const zu = (id: string) => a.find((x) => x.zeile.ID === id || x.zeile.Kuerzel === id);
 
@@ -92,6 +104,14 @@ describe("Namens-Check (erfundene Daten)", () => {
 
   it("zeigt Stellen mit mehrdeutigen Namen, statt zu raten", () => {
     expect(zu("s5")).toBeUndefined();
-    expect(erg.unklar.map((u) => [u.zeile.ID, u.spalte, u.namen])).toEqual([["s5", "Text", ["Mila"]]]);
+    expect(erg.unklar.map((u) => [u.zeile.ID, u.spalte, u.namen])).toEqual([
+      ["s5", "Text", ["Mila"]],
+      ["b2", "Beobachtung", ["Mila"]],
+    ]);
+  });
+
+  it("erkennt mehrdeutige Namen am Kind der Zeile", () => {
+    expect(zu("b1")?.neu).toEqual({ Beobachtung: "K21 hat K21s Heft vergessen" });
+    expect(liste.kandidaten("Mila")).toEqual(["K13", "K21"]);
   });
 });

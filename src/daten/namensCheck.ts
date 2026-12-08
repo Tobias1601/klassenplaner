@@ -66,6 +66,15 @@ export interface PruefOptionen {
   faecher: Set<string>;
   /** aufgelöste Adressen: Basis-Adresse → Datei */
   dateien: Map<string, { driveId: string; id: string }>;
+  /** Kürzel, zu denen ein mehrdeutiger Name passt */
+  kandidaten?: (name: string) => string[];
+  /** mehrdeutigen Namen gezielt durch ein Kürzel ersetzen */
+  festlegen?: (text: string, name: string, kuerzel: string) => string;
+}
+
+/** Kinder, um die es in der Zeile geht (Beobachtungen, Notizen, HÜ, Ergebnisse …) */
+function kinderDerZeile(z: Zeile): string[] {
+  return [z.Kind, z.Kinder].flatMap((w) => (typeof w === "string" ? w.split(/[;,\s]+/).filter((k) => /^K\d{2,3}$/.test(k)) : []));
 }
 
 /** Adresse → „od:“-Kennung, wenn bekannt (Tabellenblatt bleibt erhalten) */
@@ -122,6 +131,7 @@ export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): PruefErgebn
     for (const z of t.zeilen) {
       const neu: Zeile = {};
       const namen: string[] = [];
+      const kinder = kinderDerZeile(z);
       let grund: Aenderung["grund"] | null = null;
       const setze = (spalte: string, wert: string, g: Aenderung["grund"]) => {
         neu[spalte] = wert;
@@ -134,8 +144,16 @@ export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): PruefErgebn
         const mit = textOhneAdressen(s, (x) => {
           const r = o.pseudo(x);
           gefunden = gefunden.concat(r.namen);
-          for (const m of r.mehrdeutig ?? []) if (!mehrdeutig.includes(m)) mehrdeutig.push(m);
-          return r.text;
+          let text = r.text;
+          for (const m of r.mehrdeutig ?? []) {
+            // passt der Name zu genau einem Kind dieser Zeile, ist klar, wer gemeint ist
+            const passt = (o.kandidaten?.(m) ?? []).filter((k) => kinder.includes(k));
+            if (passt.length === 1 && o.festlegen) {
+              text = o.festlegen(text, m, passt[0]);
+              gefunden.push(m);
+            } else if (!mehrdeutig.includes(m)) mehrdeutig.push(m);
+          }
+          return text;
         });
         if (mit === roh) return s;
         for (const n of gefunden) if (!namen.includes(n)) namen.push(n);

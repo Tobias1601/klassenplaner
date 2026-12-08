@@ -91,6 +91,8 @@ export class Namensliste {
   private namenMuster: RegExp | null = null;
   private variante = new Map<string, string>(); // Name → Kürzel
   private mehrdeutigMuster: RegExp | null = null;
+  /** mehrdeutiger Name → Kürzel, zu denen er passt */
+  private moeglich = new Map<string, string[]>();
   private kuerzelMuster: RegExp;
 
   constructor(kinder: Kind[]) {
@@ -118,7 +120,10 @@ export class Namensliste {
         else if (this.variante.get(n) !== [...kz][0]) mehrdeutig.add(n);
       } else mehrdeutig.add(n);
     }
-    for (const n of mehrdeutig) this.variante.delete(n);
+    for (const n of mehrdeutig) {
+      this.variante.delete(n);
+      this.moeglich.set(n, [...new Set([...(sicher.get(n) ?? []), ...(einzeln.get(n) ?? [])])].sort());
+    }
 
     const lang = (a: string, b: string) => b.length - a.length;
     const namen = [...this.variante.keys()].sort(lang);
@@ -166,6 +171,17 @@ export class Namensliste {
       }
     }
     return { text: neu, ersetzungen, mehrdeutig };
+  }
+
+  /** Kürzel, zu denen ein mehrdeutiger Name passt (sonst leer). */
+  kandidaten(name: string): string[] {
+    return this.moeglich.get(name) ?? [];
+  }
+
+  /** Einen mehrdeutigen Namen im Text gezielt durch ein Kürzel ersetzen (ganze Wörter, mit Endung). */
+  festlegen(text: string, name: string, kuerzel: string): string {
+    const m = new RegExp(VOR + "(" + maskieren(name) + ")" + ENDUNG + NACH, "gu");
+    return text.replace(m, (_x, vor: string, _n: string, endung: string | undefined) => vor + kuerzel + (endung ?? ""));
   }
 
   /** Kürzel im Text → Namen (nur bekannte Kürzel). */
