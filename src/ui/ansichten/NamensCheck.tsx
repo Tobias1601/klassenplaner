@@ -4,8 +4,9 @@
  */
 import { useState } from "preact/hooks";
 import { blattZusatz } from "../../daten/links";
-import { adressenSammeln, namenPruefen, type Aenderung, type Tabelle } from "../../daten/namensCheck";
-import { DATEIEN } from "../../daten/schema";
+import { adressenSammeln, namenPruefen, type Aenderung, type Tabelle, type Unklar } from "../../daten/namensCheck";
+import { mitWochentag } from "../../daten/datum";
+import { DATEIEN, type Zeile } from "../../daten/schema";
 import { aendern, alsEinSchritt, laden, loeschen } from "../../daten/store";
 import { klarnamen, melden, namensliste, speicher } from "../../zustand";
 
@@ -30,7 +31,7 @@ const GRUND: Record<Aenderung["grund"], string> = {
 interface Ergebnis {
   aenderungen: Aenderung[];
   offen: number;
-  mehrdeutig: string[];
+  unklar: Unklar[];
 }
 
 export function NamensCheck() {
@@ -69,18 +70,16 @@ export function NamensCheck() {
         if (!d && id && (await sp.dateiAdresse({ driveId: "", id }).catch(() => null))) d = { driveId: "", id };
         if (d) dateien.set(url, d);
       }
-      const mehrdeutig = new Set<string>();
       const faecher = new Set(tabellen.find((t) => t.tabelle === "Faecher")!.zeilen.map((f) => String(f.Kuerzel ?? "").trim()).filter(Boolean));
-      const aenderungen = namenPruefen(tabellen, {
+      const { aenderungen, unklar } = namenPruefen(tabellen, {
         faecher,
         dateien,
         pseudo: (t) => {
           const r = nl.pseudonymisieren(t);
-          for (const m of r.mehrdeutig) mehrdeutig.add(m);
-          return { text: r.text, namen: r.ersetzungen.map((e) => e.original) };
+          return { text: r.text, namen: r.ersetzungen.map((e) => e.original), mehrdeutig: r.mehrdeutig };
         },
       });
-      setErg({ aenderungen, offen: adressen.length - dateien.size, mehrdeutig: [...mehrdeutig] });
+      setErg({ aenderungen, offen: adressen.length - dateien.size, unklar });
     } catch (e) {
       melden("fehler", "Prüfen abgebrochen: " + (e as Error).message);
     } finally {
@@ -113,10 +112,13 @@ export function NamensCheck() {
   };
 
   const zaehlen = (g: Aenderung["grund"]) => erg?.aenderungen.filter((a) => a.grund === g).length ?? 0;
+  /** Anzeige wie überall in der App: Kürzel → Namen nur, wenn Klarnamen eingeschaltet sind */
   const zeigen = (w: unknown) => {
-    const s = w == null ? "(leer)" : String(w);
+    let s = w == null ? "(leer)" : String(w);
+    if (nl) s = nl.anzeigen(nl.pseudonymisieren(s).text, klarnamen.value);
     return s.length > 90 ? s.slice(0, 90) + " …" : s;
   };
+  const wo = (z: Zeile) => [z.Datum ? mitWochentag(String(z.Datum).slice(0, 10)) : null, z.SW != null ? `SW ${z.SW}` : null, z.Fach].filter((x) => x != null && x !== "").join(" · ");
 
   return (
     <section class="karte breit">
@@ -150,7 +152,7 @@ export function NamensCheck() {
                     <li key={i}>
                       <strong>{TABELLE[a.tabelle] ?? a.tabelle}</strong>
                       {a.neu === null ? (
-                        <> · Zeile „{zeigen(a.zeile.Kuerzel ?? a.zeile.ID)}“ wird gelöscht</>
+                        <> · Fach „{zeigen(a.zeile.Kuerzel ?? a.zeile.ID)}“ wird gelöscht (ein Name steht darin)</>
                       ) : (
                         Object.entries(a.neu).map(([f, w]) => (
                           <span key={f}>
@@ -178,11 +180,23 @@ export function NamensCheck() {
               bleiben, wie sie sind – am besten die Datei dort neu anheften.
             </p>
           )}
-          {erg.mehrdeutig.length > 0 && (
-            <p class="hinweis klein">
-              {klarnamen.value ? `„${erg.mehrdeutig.join("“, „")}“` : `${erg.mehrdeutig.length} Namen`} gibt es mehrmals – diese Stellen bleiben stehen.
-              Bitte dort selbst den Kurznamen mit Initiale oder das Kürzel eintragen.
-            </p>
+          {erg.unklar.length > 0 && (
+            <div class="hinweis klein">
+              <p>
+                {erg.unklar.length === 1
+                  ? "An 1 Stelle steht ein Name, der zu mehreren Kindern passt. Sie bleibt, wie sie ist"
+                  : `An ${erg.unklar.length} Stellen stehen Namen, die zu mehreren Kindern passen. Sie bleiben, wie sie sind`}{" "}
+                – bitte dort selbst den Kurznamen mit Initiale oder das Kürzel eintragen:
+              </p>
+              <ul class="einfach nc-liste">
+                {erg.unklar.map((u, i) => (
+                  <li key={i}>
+                    <strong>{TABELLE[u.tabelle] ?? u.tabelle}</strong> · {u.spalte}
+                    {wo(u.zeile) && <span class="leise"> ({wo(u.zeile)})</span>}: {zeigen(u.zeile[u.spalte])}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       )}

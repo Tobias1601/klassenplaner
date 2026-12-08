@@ -7,7 +7,7 @@ import { adressenSammeln, namenPruefen, type Tabelle } from "./namensCheck";
 const liste = Namensliste.ausZeilen(DEMO_KINDER);
 const pseudo = (t: string) => {
   const r = liste.pseudonymisieren(t);
-  return { text: r.text, namen: r.ersetzungen.map((e) => e.original) };
+  return { text: r.text, namen: r.ersetzungen.map((e) => e.original), mehrdeutig: r.mehrdeutig };
 };
 const SP = "https://schule-my.sharepoint.com/personal/x/Documents/KC1/Bewertungsbogen_Alva.pdf";
 
@@ -20,6 +20,7 @@ const tabellen: Tabelle[] = [
       { ID: "s2", Fach: "Bruno Hörtest", Text: "Ansage" },
       { ID: "s3", Fach: "M", Text: "[Bogen](https://example.org/a) ohne Namen" },
       { ID: "s4", Fach: "M", Text: `Siehe ${SP}` },
+      { ID: "s5", Fach: "Soziales Lernen", Text: "Mila hilft" },
     ],
   },
   {
@@ -28,6 +29,7 @@ const tabellen: Tabelle[] = [
     zeilen: [
       { Kuerzel: "D", Name: "Deutsch" },
       { Kuerzel: "Bruno Hörtest: Unterlagen", Name: "x" },
+      { Kuerzel: "Soziales Lernen", Name: "Soziales Lernen" },
     ],
   },
   {
@@ -44,7 +46,8 @@ describe("Namens-Check (erfundene Daten)", () => {
   });
 
   const dateien = new Map([[SP, { driveId: "b!dr", id: "01ITEM" }]]);
-  const a = namenPruefen(tabellen, { pseudo, faecher: new Set(["D", "M"]), dateien });
+  const erg = namenPruefen(tabellen, { pseudo, faecher: new Set(["D", "M", "Soziales Lernen", "Bruno Hörtest: Unterlagen"]), dateien });
+  const a = erg.aenderungen;
   const zu = (id: string) => a.find((x) => x.zeile.ID === id || x.zeile.Kuerzel === id);
 
   it("ersetzt Namen in Textfeldern", () => {
@@ -80,5 +83,15 @@ describe("Namens-Check (erfundene Daten)", () => {
   it("löscht die falsche Fächer-Zeile, nicht die echten", () => {
     expect(zu("Bruno Hörtest: Unterlagen")?.neu).toBeNull();
     expect(zu("D")).toBeUndefined();
+    expect(zu("Soziales Lernen")).toBeUndefined();
+  });
+
+  it("verschiebt Notizen auch dann, wenn sie als falsches Fach angelegt waren", () => {
+    expect(zu("s2")?.neu?.Fach).toBeNull();
+  });
+
+  it("zeigt Stellen mit mehrdeutigen Namen, statt zu raten", () => {
+    expect(zu("s5")).toBeUndefined();
+    expect(erg.unklar.map((u) => [u.zeile.ID, u.spalte, u.namen])).toEqual([["s5", "Text", ["Mila"]]]);
   });
 });

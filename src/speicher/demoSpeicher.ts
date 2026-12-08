@@ -136,7 +136,12 @@ export class DemoSpeicher implements Speicher {
     const sp = (pfad: string) => `https://demo-my.sharepoint.com/personal/lehrkraft/Documents/${pfad.split("/").map(encodeURIComponent).join("/")}`;
     if (st[2]) st[2] = { ...st[2], Text: `${st[2].Text ?? ""}\n${a.Vorname} hat heute vorgelesen.`.trim() };
     if (st[3]) st[3] = { ...st[3], Fach: `${b.Vorname} Hörtest: Unterlagen mitnehmen` };
-    this.daten.get("einstellungen/Faecher")?.push({ Kuerzel: `${b.Vorname} Hörtest: Unterlagen`, Name: "", Farbe: null, Reihenfolge: 99 });
+    this.daten.get("einstellungen/Faecher")?.push(
+      { Kuerzel: `${b.Vorname} Hörtest: Unterlagen`, Name: "", Farbe: null, Reihenfolge: 99 },
+      { Kuerzel: "Soziales Lernen", Name: "Soziales Lernen", Farbe: null, Reihenfolge: 98 },
+    );
+    // Vorname, den es in der Demo-Klasse zweimal gibt → muss man selbst eindeutig machen
+    if (st[4]) st[4] = { ...st[4], Text: `${st[4].Text ?? ""}\nMila bringt die Bücher zurück.`.trim() };
     this.daten.get("verknuepfungen/Verknuepfungen")!.push(
       mitMeta({ ID: "vk-sp1", ZielTyp: "Kind", ZielID: "K01", DriveItemId: "gke0p", Name: `Bewertungsbogen_${a.Vorname}.pdf`, Pfad: null, MimeTyp: "application/pdf", Titel: "Bewertungsbogen", Url: sp(`Google Drive Kopie/Deutsch/Kompetenzcheck Deutsch 1/Ergebnisse/Bewertungsbogen_${a.Vorname}.pdf`) }, "Import"),
       mitMeta({ ID: "vk-sp2", ZielTyp: "Kind", ZielID: "K02", DriveItemId: null, Name: "Weg.pdf", Pfad: null, MimeTyp: null, Titel: "Gibt es nicht mehr", Url: sp("Alt/Weg.pdf") }, "Import"),

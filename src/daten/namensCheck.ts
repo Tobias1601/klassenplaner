@@ -60,8 +60,8 @@ export function adressenSammeln(tabellen: Tabelle[]): string[] {
 }
 
 export interface PruefOptionen {
-  /** Text → Text mit Kürzeln, dazu die ersetzten Namen */
-  pseudo: (text: string) => { text: string; namen: string[] };
+  /** Text → Text mit Kürzeln, dazu die ersetzten und die mehrdeutigen (nicht ersetzten) Namen */
+  pseudo: (text: string) => { text: string; namen: string[]; mehrdeutig?: string[] };
   /** gültige Fach-Kürzel */
   faecher: Set<string>;
   /** aufgelöste Adressen: Basis-Adresse → Datei */
@@ -86,17 +86,38 @@ function adressenImText(s: string, o: PruefOptionen): string {
   return r;
 }
 
-export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): Aenderung[] {
+/** Stelle mit einem Namen, der zu mehreren Kindern passt – muss man selbst ändern. */
+export interface Unklar {
+  datei: DateiSchluessel;
+  tabelle: string;
+  spalte: string;
+  zeile: Zeile;
+  namen: string[];
+}
+
+export interface PruefErgebnis {
+  aenderungen: Aenderung[];
+  unklar: Unklar[];
+}
+
+export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): PruefErgebnis {
   const aus: Aenderung[] = [];
+  const unklar: Unklar[] = [];
+  // Fächer-Zeilen mit einem Kindernamen: beim Import ist eine Notiz aus der Fach-Spalte als „Fach“ angelegt worden.
+  // Nur diese werden gelöscht – andere selbst angelegte Fächer (auch mit Leerzeichen, z. B. „Soziales Lernen“) bleiben.
+  const falsch = new Set<string>();
   for (const t of tabellen) {
-    // falsche Zeile in den Fächern (z. B. eine Notiz, die beim Import in der Fächer-Spalte gelandet ist)
-    if (t.tabelle === "Faecher") {
-      for (const z of t.zeilen) {
-        const k = String(z.Kuerzel ?? "");
-        if (/[\s:]/.test(k.trim()) || k.length > 12) aus.push({ datei: t.datei, tabelle: t.tabelle, zeile: z, neu: null, grund: "Fächer-Zeile", namen: [] });
-      }
-      continue;
+    if (t.tabelle !== "Faecher") continue;
+    for (const z of t.zeilen) {
+      const k = String(z.Kuerzel ?? "").trim();
+      const r = o.pseudo(`${k} ${z.Name ?? ""}`);
+      if (!k || (!r.namen.length && !r.mehrdeutig?.length)) continue;
+      falsch.add(k);
+      aus.push({ datei: t.datei, tabelle: t.tabelle, zeile: z, neu: null, grund: "Fächer-Zeile", namen: [...r.namen, ...(r.mehrdeutig ?? [])] });
     }
+  }
+  const faecher = new Set([...o.faecher].filter((k) => !falsch.has(k)));
+  for (const t of tabellen) {
     if (NICHT.has(t.tabelle)) continue;
     for (const z of t.zeilen) {
       const neu: Zeile = {};
@@ -113,6 +134,7 @@ export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): Aenderung[]
         const mit = textOhneAdressen(s, (x) => {
           const r = o.pseudo(x);
           gefunden = gefunden.concat(r.namen);
+          for (const m of r.mehrdeutig ?? []) if (!mehrdeutig.includes(m)) mehrdeutig.push(m);
           return r.text;
         });
         if (mit === roh) return s;
@@ -120,8 +142,10 @@ export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): Aenderung[]
         return mit;
       };
 
+      let mehrdeutig: string[] = [];
       for (const [spalte, w] of Object.entries(z)) {
         if (typeof w !== "string" || !w) continue;
+        mehrdeutig = [];
         if (ADRESS_FELD[t.tabelle] === spalte) {
           if (istOneDriveAdresse(w.trim())) {
             const k = kennung(w.trim(), o);
@@ -139,7 +163,7 @@ export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): Aenderung[]
         }
         if (t.tabelle === "Stunden" && spalte === "Fach") {
           // Notiz in der Fach-Spalte → in den Text verschieben
-          if (!o.faecher.has(w.trim())) {
+          if (!faecher.has(w.trim())) {
             neu.Fach = null;
             const text = String(neu.Text ?? z.Text ?? "");
             setze("Text", [schuetzen(adressenImText(w.trim(), o)), text].filter(Boolean).join("\n"), "Fach");
@@ -166,6 +190,7 @@ export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): Aenderung[]
         if (mitKennung !== basis) setze(spalte, mitKennung, "Adresse");
         const geschuetzt = schuetzen(mitKennung);
         if (geschuetzt !== mitKennung) setze(spalte, geschuetzt, "Namen");
+        if (mehrdeutig.length) unklar.push({ datei: t.datei, tabelle: t.tabelle, spalte, zeile: z, namen: mehrdeutig });
       }
       if (t.tabelle === "Verknuepfungen" && typeof neu.Url === "string" && neu.Url.startsWith("od:")) {
         const id = neu.Url.slice(3).split("?")[0].split("/")[1];
@@ -174,5 +199,5 @@ export function namenPruefen(tabellen: Tabelle[], o: PruefOptionen): Aenderung[]
       if (grund) aus.push({ datei: t.datei, tabelle: t.tabelle, zeile: z, neu, grund, namen });
     }
   }
-  return aus;
+  return { aenderungen: aus, unklar };
 }
