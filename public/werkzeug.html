@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Werkzeug</title>
+</head>
+<body style="font-family: system-ui, sans-serif; padding: 2rem; color: #555;">
+<p id="t">Werkzeug wird geladen …</p>
+<script>
+// Startseite für HTML-Werkzeuge (Timer, Heft-Editor …) aus dem OneDrive.
+// Bewusst OHNE die strenge Sicherheitsregel des Planers, sonst laufen Stile und Skripte der Werkzeuge nicht.
+// Wird ohne Verbindung zum Planer-Tab geöffnet (noopener): Das Werkzeug sieht die Anmeldung des Planers nicht.
+// Den Inhalt schickt der offene Planer-Tab über einen BroadcastChannel derselben Seite.
+(function () {
+  var id = decodeURIComponent(location.hash.slice(1));
+  if (!id || typeof BroadcastChannel === "undefined") {
+    document.getElementById("t").textContent = "Bitte das Werkzeug im Planer über „Heute › Werkzeuge“ öffnen.";
+    return;
+  }
+  var kanal = new BroadcastChannel("p4d-werkzeug");
+  var fertig = false;
+  kanal.onmessage = function (e) {
+    var d = e.data;
+    if (fertig || !d || d.id !== id || typeof d.html !== "string") return;
+    fertig = true;
+    kanal.close();
+    document.open();
+    document.write(d.html);
+    document.close();
+  };
+  kanal.postMessage({ bereit: id });
+  setTimeout(function () {
+    if (!fertig) document.getElementById("t").textContent = "Kein Planer-Tab gefunden. Bitte das Werkzeug im Planer (Heute › Werkzeuge) nochmal anklicken.";
+  }, 6000);
+})();
+</script>
+</body>
+</html>

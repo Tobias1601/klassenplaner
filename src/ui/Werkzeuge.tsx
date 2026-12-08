@@ -1,8 +1,8 @@
 /**
  * Werkzeuge: HTML-Dateien (Timer, Heft-Editor …) aus einem OneDrive-Ordner direkt starten.
  * Einmal den Ordner wählen (Liste „Werkzeuge“); neue HTML-Dateien darin erscheinen von selbst.
- * Die Dateien werden beim Öffnen der Seite frisch geladen und in einem neuen Tab gestartet –
- * so klappt es auf jedem Gerät, ohne Kopie auf der Festplatte.
+ * Die Dateien werden beim Öffnen der Seite frisch geladen und in einem neuen Tab gestartet
+ * (über public/werkzeug.html) – so klappt es auf jedem Gerät, ohne Kopie auf der Festplatte.
  */
 import { useEffect, useState } from "preact/hooks";
 import { aendern, neu, useTabelle } from "../daten/store";
@@ -14,20 +14,36 @@ import { DateiWahl } from "./DateiWahl";
 export const WERKZEUGE_LISTE = "Werkzeuge";
 type Ort = { driveId: string; id: string; name: string };
 
-/** geladene Werkzeuge: Datei-ID → Stand + Blob-Adresse (nur im Arbeitsspeicher) */
-const GELADEN = new Map<string, { stand: string; url: string }>();
+/** geladene Werkzeuge: Datei-ID → Stand + HTML (nur im Arbeitsspeicher) */
+const GELADEN = new Map<string, { stand: string; html: string }>();
 
-async function laden(e: DateiEintrag): Promise<string> {
+/**
+ * Die Werkzeuge laufen nicht unter der strengen Sicherheitsregel des Planers (sonst fehlen Stile und Skripte),
+ * sondern in der eigenen Startseite „werkzeug.html“ ohne Verbindung zu diesem Tab.
+ * Die Startseite meldet sich über den Kanal, der Planer schickt ihr das HTML.
+ */
+let kanal: BroadcastChannel | null = null;
+function kanalOeffnen() {
+  if (kanal || typeof BroadcastChannel === "undefined") return;
+  kanal = new BroadcastChannel("p4d-werkzeug");
+  kanal.onmessage = (e: MessageEvent) => {
+    const id = (e.data as { bereit?: unknown } | null)?.bereit;
+    const w = typeof id === "string" ? GELADEN.get(id) : undefined;
+    if (w) kanal!.postMessage({ id, html: w.html });
+  };
+}
+
+export function werkzeugAdresse(id: string): string {
+  return `${import.meta.env.BASE_URL}werkzeug.html#${encodeURIComponent(id)}`;
+}
+
+async function laden(e: DateiEintrag): Promise<void> {
   const stand = e.geaendert ?? "";
-  const da = GELADEN.get(e.id);
-  if (da && da.stand === stand) return da.url;
+  if (GELADEN.get(e.id)?.stand === stand) return;
   const s = speicher.value;
   if (!s) throw new Error("nicht angemeldet");
-  const roh = await s.dateiInhalt(e);
-  const url = URL.createObjectURL(new Blob([roh], { type: "text/html" }));
-  if (da) URL.revokeObjectURL(da.url);
-  GELADEN.set(e.id, { stand, url });
-  return url;
+  const html = await (await s.dateiInhalt(e)).text();
+  GELADEN.set(e.id, { stand, html });
 }
 
 export function Werkzeuge() {
@@ -36,7 +52,7 @@ export function Werkzeuge() {
   const ort: Ort | null = gemerkt ? (([driveId, id, name]) => ({ driveId, id, name }))(String(gemerkt.Wert).split("\t")) : null;
   const [waehlen, setWaehlen] = useState(false);
   const [dateien, setDateien] = useState<DateiEintrag[] | null>(null);
-  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [bereit, setBereit] = useState<Record<string, boolean>>({});
   const [fehler, setFehler] = useState("");
 
   const einlesen = async () => {
@@ -46,9 +62,10 @@ export function Werkzeuge() {
     try {
       const d = (await s.dateienIn(ort)).filter((e) => !e.ordner && istWerkzeug(e.name));
       setDateien(d);
+      kanalOeffnen();
       for (const e of d) {
         laden(e)
-          .then((url) => setUrls((u) => ({ ...u, [e.id]: url })))
+          .then(() => setBereit((b) => ({ ...b, [e.id]: true })))
           .catch(() => setFehler(`„${e.name}“ ließ sich nicht laden.`));
       }
     } catch (e) {
@@ -93,8 +110,8 @@ export function Werkzeuge() {
       ) : (
         <div class="kacheln">
           {dateien.map((e) =>
-            urls[e.id] ? (
-              <a key={e.id} class="kachel" href={urls[e.id]} target="_blank" rel="noopener" title={e.name}>
+            bereit[e.id] ? (
+              <a key={e.id} class="kachel" href={werkzeugAdresse(e.id)} target="_blank" rel="noopener noreferrer" title={e.name}>
                 {werkzeugName(e.name)}
               </a>
             ) : (
