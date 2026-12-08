@@ -11,6 +11,7 @@ import { appAdresse, kindName, Laden, Seite, Txt, useFaecher } from "../gemeinsa
 import { fachFarbe } from "../farben";
 import { geburtstage, periodeVon, zellenFuerTag } from "../planerLogik";
 import { link } from "../route";
+import { Werkzeuge } from "../Werkzeuge";
 
 export function Heute() {
   const h = heute();
@@ -125,6 +126,7 @@ export function Heute() {
         </section>
 
         <Schnellzugriff schnell={schnell} />
+        <Werkzeuge />
       </div>
     </Seite>
   );

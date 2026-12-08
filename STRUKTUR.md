@@ -172,7 +172,7 @@ Allgemeine Regeln:
 | `Wochen` | `ID`, `SW`, `KW`, `Montag`, `Periode`, `Info`, `OrdnerId` | eine Zeile pro Schulwoche |
 | `Stunden` | `ID`, `Datum`, `Stunde`, `Fach`, `Markiert`, `Text`, `Entfaellt` | nur Inhalte und Abweichungen; leeres `Fach` = Fach aus dem Stundenplan; Stunde `P` = Pause |
 | `Termine` | `ID`, `Datum`, `Uhrzeit`, `Text`, `Art` (Termin/Frist/Schulfrei) | Geburtstage kommen zur Laufzeit aus der Namensliste |
-| `Wochenplan` | `ID`, `SW`, `Fach`, `Teil` (`1`–`3` = Thema 1–3, `Zusatz`, `HÜ`), `Thema`, `Einfuehrung` (bei `HÜ`: Text der Hausübung), `Aufgabe1`–`Aufgabe5` | wie das frühere Sheet „SW n / KW m“; eine Zeile je Fach und Teil, auch direkt in Excel befüllbar. Fehlt die Tabelle in einer älteren Datei, legt die App sie beim ersten Lesen an. Der Schulwochen-Ordner (Periode n › „SW n _ KW m“) steht in `Listen` unter `Wochenordner` |
+| `Wochenplan` | `ID`, `SW`, `Fach`, `Teil` (`1`–`3` = Thema 1–3, `Zusatz`, `HÜ`), `Thema`, `Einfuehrung` (bei `HÜ`: Text der Hausübung), `Aufgabe1`–`Aufgabe5` | wie das frühere Sheet „SW n / KW m“; eine Zeile je Fach und Teil, auch direkt in Excel befüllbar. Fehlt die Tabelle in einer älteren Datei, legt die App sie beim ersten Lesen an. Der Schulwochen-Ordner (Periode n › „SW n _ KW m“) steht in `Listen` unter `Wochenordner`, der Ordner mit HTML-Werkzeugen (Timer …) unter `Werkzeuge` |
 
 ### 2.4 Lernbegleitung (Blätter in `2_Lernbegleitung.xlsx`)
 

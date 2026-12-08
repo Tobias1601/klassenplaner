@@ -51,6 +51,8 @@ export interface Speicher {
   dateiHochladenIn(ordner: { driveId: string; id: string }, datei: File, name: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag>;
   /** Legt einen Unterordner an; gibt es ihn schon, wird der vorhandene geliefert. */
   ordnerAnlegenIn(ordner: { driveId: string; id: string }, name: string): Promise<DateiEintrag>;
+  /** Lädt den Inhalt einer Datei (z. B. ein HTML-Werkzeug). */
+  dateiInhalt(datei: { driveId: string; id: string }): Promise<Blob>;
   /** Liest alle Blätter einer (alten) Excel-Mappe nur lesend – für den Import. */
   blaetterLesen(datei: DateiEintrag): Promise<Blatt[]>;
   /** Sitzungen schließen, Zwischenspeicher leeren */

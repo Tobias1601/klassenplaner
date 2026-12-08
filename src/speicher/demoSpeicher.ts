@@ -26,7 +26,8 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   sw: [f("sw13", "SW13", true)],
   sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
   mat: [f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
-  meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("gd", "Google Drive Kopie", true)],
+  meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true)],
+  wz: [f("wz1", "Klassen_Timer_v3.html"), f("wz2", "Heft-Editor.html"), f("wz3", "Anleitung.pdf")],
   gd: [f("gdm", "Mathematik", true), f("gdd", "Deutsch", true), f("gd1", "Elternbrief Oktober.docx")],
   // wie in echten Kopien: ein Bogen pro Kind, Name mit Unterstrich (erfundene Demo-Namen)
   gdk: DEMO_KINDER.slice(0, 8).map((k, i) => f(`gdk${i}`, `KC1_Bewertungsbogen_${k.Vorname}.pdf`)),
@@ -193,6 +194,14 @@ export class DemoSpeicher implements Speicher {
     DEMO_ORDNER[o.id].push(e);
     DEMO_ORDNER[e.id] = [];
     return e;
+  }
+
+  async dateiInhalt(o: { driveId: string; id: string }): Promise<Blob> {
+    await new Promise((r) => setTimeout(r, 200));
+    const name = Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.name ?? "Werkzeug";
+    const html = `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>${name}</title>` +
+      `<body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><div><h1>${name}</h1><p>Demo-Werkzeug (erfunden)</p></div></body></html>`;
+    return new Blob([html], { type: "text/html" });
   }
 
   async blaetterLesen(datei: DateiEintrag): Promise<Blatt[]> {

@@ -279,6 +279,11 @@ export class OneDriveSpeicher implements Speicher {
     return e;
   }
 
+  async dateiInhalt(o: { driveId: string; id: string }): Promise<Blob> {
+    const res = await this.g.anfrage(`/drives/${o.driveId}/items/${o.id}/content`);
+    return res.blob();
+  }
+
   async blaetterLesen(datei: DateiEintrag): Promise<Blatt[]> {
     if (!/\.xlsx$/i.test(datei.name)) {
       throw new Error(`„${datei.name}“ ist keine Excel-Datei (.xlsx). Google Sheets bitte vorher als Excel herunterladen.`);
