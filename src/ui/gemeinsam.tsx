@@ -3,8 +3,8 @@ import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import type { Zeile } from "../daten/schema";
 import { useTabelle } from "../daten/store";
-import { dateiArt, dateiName, zerlegen } from "../daten/links";
-import { klarnamen, namensliste } from "../zustand";
+import { dateiArt, dateiName, mitZusatz, odLesen, zerlegen } from "../daten/links";
+import { klarnamen, melden, namensliste, speicher } from "../zustand";
 import { einschaetzungFarbe, farbStil, plusFarbe, themaFarbe } from "./farben";
 import { Symbol } from "./symbole";
 
@@ -17,7 +17,7 @@ export function Txt({ t }: { t: unknown }) {
   const s = t == null ? "" : String(t);
   const l = namensliste.value;
   const zeigen = (x: string) => (l ? l.anzeigen(x, klarnamen.value) : x);
-  if (!s.includes("https://") && !s.includes("#/")) return <>{zeigen(s)}</>;
+  if (!s.includes("https://") && !s.includes("#/") && !s.includes("od:")) return <>{zeigen(s)}</>;
   return (
     <>
       {zerlegen(s).map((teil, i) =>
@@ -39,8 +39,62 @@ export function appAdresse(url: string): string | null {
   }
 }
 
+/** Adressen von „od:“-Links (nur im Arbeitsspeicher, nie gespeichert) */
+const ADRESSEN = new Map<string, string>();
+
+/** Echte Adresse zu einem „od:“-Link holen (mit Zwischenspeicher); null = Datei nicht gefunden. */
+export async function odAufloesen(url: string): Promise<string | null> {
+  const o = odLesen(url);
+  const sp = speicher.value;
+  if (!o || !sp) return null;
+  const k = `${o.driveId}/${o.id}`;
+  let w = ADRESSEN.get(k);
+  if (!w) {
+    w = (await sp.dateiAdresse(o)) ?? undefined;
+    if (!w) return null;
+    ADRESSEN.set(k, w);
+  }
+  return mitZusatz(w, o.zusatz);
+}
+
+/** Öffnet einen „od:“-Link in einem neuen Tab. Das Fenster geht sofort auf (sonst blockt der Browser es). */
+export function odOeffnen(url: string): void {
+  const w = window.open("", "_blank");
+  if (w) w.opener = null;
+  odAufloesen(url).then(
+    (ziel) => {
+      if (!ziel) {
+        w?.close();
+        melden("fehler", "Die Datei wurde nicht gefunden – vielleicht verschoben oder gelöscht. Bitte neu anheften.");
+      } else if (w) w.location.href = ziel;
+      else window.location.href = ziel;
+    },
+    (e: unknown) => {
+      w?.close();
+      melden("fehler", "Datei konnte nicht geöffnet werden: " + (e as Error).message);
+    },
+  );
+}
+
 /** Link auf eine Datei/Seite als kleiner Chip mit Symbol; öffnet in neuem Tab (Links in die App im selben Fenster). */
-export function DateiLink(p: { titel: string; url: string }) {
+export function DateiLink(p: { titel: string; url: string; name?: string }) {
+  if (p.url.startsWith("od:")) {
+    return (
+      <a
+        class="dateilink"
+        href="#"
+        title={p.titel}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          odOeffnen(p.url);
+        }}
+      >
+        <Symbol name={dateiArtVon(p.name ?? p.titel, "")} />
+        <span>{p.titel}</span>
+      </a>
+    );
+  }
   const intern = appAdresse(p.url);
   return (
     <a
@@ -51,7 +105,7 @@ export function DateiLink(p: { titel: string; url: string }) {
       title={p.titel}
       onClick={(e) => e.stopPropagation()}
     >
-      <Symbol name={intern ? "web" : dateiArtVon(p.titel, p.url)} />
+      <Symbol name={intern ? "web" : dateiArtVon(p.name ?? p.titel, p.url)} />
       <span>{p.titel}</span>
     </a>
   );
@@ -59,7 +113,7 @@ export function DateiLink(p: { titel: string; url: string }) {
 
 const dateiArtVon = (titel: string, url: string) => {
   const a = dateiArt(titel);
-  return a === "web" ? dateiArt(dateiName(url)) : a;
+  return a === "web" && url ? dateiArt(dateiName(url)) : a;
 };
 
 export function kindName(kz: string): string {

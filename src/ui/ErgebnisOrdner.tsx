@@ -4,6 +4,7 @@
  */
 import { useState } from "preact/hooks";
 import { ergebnisseZuordnen, ergebnisTitel, type ErgebnisDatei, type Plan } from "../daten/ergebnisDateien";
+import { odAdresse } from "../daten/links";
 import { dateinameSchuetzen } from "../daten/linkUmzug";
 import type { Zeile } from "../daten/schema";
 import { aendern, loeschen, neu, schuetzen, useTabelle } from "../daten/store";
@@ -40,7 +41,7 @@ export function ErgebnisOrdner({ p }: { p: Zeile }) {
         for (const e of await s.dateienIn(z)) {
           if (e.ordner) {
             if (tiefe < 2) await gehen({ driveId: e.driveId, id: e.id, name: e.name }, e.name, tiefe + 1);
-          } else dateien.push({ id: e.id, name: e.name, webUrl: e.webUrl, ordner: unter });
+          } else dateien.push({ id: e.id, driveId: e.driveId, name: e.name, webUrl: e.webUrl, ordner: unter });
         }
       };
       await gehen(o, undefined, 0);
@@ -72,7 +73,7 @@ export function ErgebnisOrdner({ p }: { p: Zeile }) {
             Pfad: null,
             MimeTyp: "application/pdf",
             Titel: schuetzen(ergebnisTitel(z)),
-            Url: z.datei.webUrl,
+            Url: z.datei.driveId ? odAdresse({ driveId: z.datei.driveId, id: z.datei.id }) : z.datei.webUrl,
           })),
           true,
         );

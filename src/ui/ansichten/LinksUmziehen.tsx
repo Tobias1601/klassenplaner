@@ -3,6 +3,7 @@
  * Vorschau mit Auswahl → umstellen. Die Zuordnung wird gemerkt, spätere Importe nutzen sie automatisch.
  */
 import { useEffect, useState } from "preact/hooks";
+import { odAdresse } from "../../daten/links";
 import { aehnliche, ART_NAME, blattTeil, blattUrl, dateiTeil, dateinameSchuetzen, googleArt, googleLinksSammeln, googleSchluessel, kandidaten, ortPunkte, type GoogleArt, namensKern, UMZUG_LISTE, UMZUG_TABELLEN, umzugKarte, wertUmziehen, type GoogleLink } from "../../daten/linkUmzug";
 import type { Zeile } from "../../daten/schema";
 import { aendern, laden, neu } from "../../daten/store";
@@ -151,6 +152,8 @@ export function LinksUmziehen() {
       [...karte].map(([k, e]) => {
         const g = links.find((x) => x.schluessel === k);
         const blatt = blattTeil(k) && /\.xls[xm]?$/i.test(e.name) ? (blaetter[k] ?? g?.titel[0] ?? "") : "";
+        // OneDrive-Dateien nur als Kennung („od:…“), damit keine Pfade mit Namen gespeichert werden
+        if (!istApp(e) && e.driveId) return [k, odAdresse(e, blatt ? blattUrl("", blatt) : "")];
         return [k, blatt ? blattUrl(e.webUrl, blatt) : e.webUrl];
       }),
     );

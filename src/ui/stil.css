@@ -584,3 +584,8 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
 .lw-zeile .lw-nr { padding-top: 0.45rem; text-align: right; font-size: 0.85rem; }
 .lw-zeile.neu .wp-feld { opacity: 0.8; }
 @media (max-width: 640px) { .lw-zeile { grid-template-columns: 1.4rem minmax(0, 1fr); } .lw-zeile .wp-feld:last-child { grid-column: 2; } }
+
+/* Namens-Check */
+.namens-check { margin-top: 0.6rem; }
+.nc-liste { max-height: 18rem; overflow: auto; margin-top: 0.4rem; }
+.nc-liste li { padding: 0.15rem 0; border-bottom: 1px solid var(--linie, rgba(127,127,127,0.2)); overflow-wrap: anywhere; }

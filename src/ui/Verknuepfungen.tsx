@@ -3,7 +3,7 @@
  * Ersetzt „Links der Woche“ (Spalte J im Planer) und das Blatt „PDF-Links“.
  */
 import { useState } from "preact/hooks";
-import { dateiArt } from "../daten/links";
+import { dateiArt, odAdresse } from "../daten/links";
 import { loeschen, neu, schuetzen, useTabelle } from "../daten/store";
 import type { DateiEintrag } from "../speicher/speicher";
 import { DateiWahl } from "./DateiWahl";
@@ -45,7 +45,8 @@ export function Verknuepfungen(p: {
           Pfad: null,
           MimeTyp: MIME[dateiArt(e?.name ?? url)] ?? null,
           Titel: schuetzen(titel.replace(/\.\w{2,5}$/, "")),
-          Url: url,
+          // OneDrive-Datei: nur die Kennung, keine Adresse mit Pfad/Dateinamen
+          Url: e?.driveId ? odAdresse(e) : url,
         },
       ]);
     } catch {
@@ -57,7 +58,7 @@ export function Verknuepfungen(p: {
     if (!meine.length) return null;
     return (
       <span class="verknuepfungen-kompakt">
-        {meine.filter((v) => v.Url).map((v) => <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} url={String(v.Url)} />)}
+        {meine.filter((v) => v.Url).map((v) => <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} />)}
       </span>
     );
   }
@@ -66,7 +67,7 @@ export function Verknuepfungen(p: {
     return (
       <span class="verknuepfungen-kompakt">
         {meine.map((v) =>
-          v.Url ? <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} url={String(v.Url)} /> : null,
+          v.Url ? <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} /> : null,
         )}
         <button
           type="button"
@@ -106,7 +107,7 @@ export function Verknuepfungen(p: {
           {meine.map((v) => (
             <li key={String(v.ID)} class="zeile eng">
               {v.Url ? (
-                <DateiLink titel={String(v.Titel || v.Name)} url={String(v.Url)} />
+                <DateiLink titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} />
               ) : (
                 <span class="leise" title="Ohne Adresse – bitte neu anheften">{String(v.Titel || v.Name)}</span>
               )}

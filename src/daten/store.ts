@@ -52,6 +52,7 @@ export function useTabelle(d: DateiSchluessel, t: string): Zeile[] | null {
 
 export function zwischenspeicherLeeren(): void {
   cache.clear();
+  verlauf.value = [];
 }
 
 const idSpalte = (d: DateiSchluessel, t: string) => tabelle(d, t).spalten[0][0];
@@ -76,6 +77,7 @@ export async function neu(d: DateiSchluessel, t: string, zeilen: Zeile[], still 
     const gespeichert = await sp.anhaengen(d, t, mitId, von);
     const s = eintrag(d, t);
     s.value = [...(s.value ?? []), ...gespeichert];
+    merken({ art: "neu", d, t, zeilen: gespeichert });
     if (!still) melden("ok", "Gespeichert.");
     return gespeichert;
   } catch (e) {
@@ -90,6 +92,7 @@ export async function aendern(d: DateiSchluessel, t: string, alt: Zeile, aenderu
     const s = eintrag(d, t);
     const id = idSpalte(d, t);
     s.value = (s.value ?? []).map((x) => (x[id] === alt[id] ? z : x));
+    merken({ art: "aendern", d, t, vorher: alt, felder: Object.keys(aenderung).filter((f) => !META_FELDER.includes(f)), nachher: z });
     if (!still) melden("ok", "Gespeichert.");
     return z;
   } catch (e) {
@@ -104,6 +107,7 @@ export async function loeschen(d: DateiSchluessel, t: string, alt: Zeile, still 
     const s = eintrag(d, t);
     const id = idSpalte(d, t);
     s.value = (s.value ?? []).filter((x) => x[id] !== alt[id]);
+    merken({ art: "loeschen", d, t, alt });
     if (!still) melden("ok", "Gelöscht.");
   } catch (e) {
     fehler(d, t, e);
@@ -139,4 +143,115 @@ export function schuetzen(text: string): string {
 /** Aktueller Stand einer Tabelle im Zwischenspeicher (ohne Laden). */
 export function aktuell(d: DateiSchluessel, t: string): Zeile[] {
   return eintrag(d, t).value ?? [];
+}
+
+// ---------------------------------------------------------------- Rückgängig (nur eigene Änderungen dieser Sitzung)
+
+const META_FELDER = ["GeaendertAm", "GeaendertVon"];
+const MAX_SCHRITTE = 30;
+
+type Aktion =
+  | { art: "neu"; d: DateiSchluessel; t: string; zeilen: Zeile[] }
+  | { art: "aendern"; d: DateiSchluessel; t: string; vorher: Zeile; felder: string[]; nachher: Zeile }
+  | { art: "loeschen"; d: DateiSchluessel; t: string; alt: Zeile };
+
+export interface Schritt {
+  name: string;
+  aktionen: Aktion[];
+}
+
+/** letzte eigene Änderungen (nur im Arbeitsspeicher, weg beim Neuladen) */
+export const verlauf = signal<Schritt[]>([]);
+
+let gruppe: Schritt | null = null;
+let ruecknahmeLaeuft = false;
+
+const NAMEN: Record<string, string> = {
+  Wochenplan: "Planung",
+  Lernwoerter: "Lernwörter",
+  Stunden: "Stunde",
+  Beobachtungen: "Beobachtung",
+  Termine: "Termin",
+  Aufgaben: "Aufgabe",
+  Wochen: "Woche",
+  Schnellzugriff: "Schnellzugriff",
+  Listen: "Einstellung",
+  Sitzplaetze: "Sitzplatz",
+  Ergebnisse: "Ergebnis",
+  Pruefungen: "Prüfung",
+  Verknuepfungen: "Datei-Link",
+};
+
+function schrittName(a: Aktion): string {
+  const was = NAMEN[a.t] ?? a.t;
+  if (a.art === "neu") return `${was} angelegt`;
+  if (a.art === "loeschen") return `${was} gelöscht`;
+  if (a.t === "Stunden" && a.felder.length === 1 && a.felder[0] === "ThemaID") return "Thema eingeteilt";
+  return `${was} geändert`;
+}
+
+function merken(a: Aktion) {
+  if (ruecknahmeLaeuft) return;
+  if (gruppe) {
+    gruppe.aktionen.push(a);
+    return;
+  }
+  verlauf.value = [...verlauf.value, { name: schrittName(a), aktionen: [a] }].slice(-MAX_SCHRITTE);
+}
+
+/** Mehrere Änderungen als einen Schritt merken (z. B. „aus Wochen-Sheet übernommen“). */
+export async function alsEinSchritt<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  if (gruppe) return fn();
+  const g: Schritt = { name, aktionen: [] };
+  gruppe = g;
+  try {
+    return await fn();
+  } finally {
+    gruppe = null;
+    if (g.aktionen.length) verlauf.value = [...verlauf.value, g].slice(-MAX_SCHRITTE);
+  }
+}
+
+function jetzt(d: DateiSchluessel, t: string, z: Zeile): Zeile | undefined {
+  const id = idSpalte(d, t);
+  return aktuell(d, t).find((x) => x[id] === z[id]);
+}
+
+/** Nimmt den letzten Schritt zurück (in umgekehrter Reihenfolge). */
+export async function rueckgaengig(): Promise<void> {
+  const schritt = verlauf.value[verlauf.value.length - 1];
+  if (!schritt) {
+    melden("info", "Nichts mehr rückgängig zu machen.");
+    return;
+  }
+  if (ruecknahmeLaeuft) return;
+  verlauf.value = verlauf.value.slice(0, -1);
+  ruecknahmeLaeuft = true;
+  let fehlgeschlagen = 0;
+  try {
+    for (const a of [...schritt.aktionen].reverse()) {
+      try {
+        if (a.art === "neu") {
+          for (const z of a.zeilen) {
+            const da = jetzt(a.d, a.t, z);
+            if (da) await loeschen(a.d, a.t, da, true);
+          }
+        } else if (a.art === "aendern") {
+          const da = jetzt(a.d, a.t, a.nachher);
+          if (!da) throw new Error("Eintrag fehlt");
+          await aendern(a.d, a.t, da, Object.fromEntries(a.felder.map((f) => [f, a.vorher[f] ?? null])), true);
+        } else {
+          if (jetzt(a.d, a.t, a.alt)) continue; // schon wieder da
+          const zeile = Object.fromEntries(Object.entries(a.alt).filter(([k]) => !META_FELDER.includes(k)));
+          await neu(a.d, a.t, [zeile], true);
+        }
+      } catch {
+        fehlgeschlagen++;
+      }
+    }
+  } finally {
+    ruecknahmeLaeuft = false;
+  }
+  if (fehlgeschlagen) melden("fehler", `„${schritt.name}“ nur teilweise rückgängig gemacht – ${fehlgeschlagen} Teil(e) ließen sich nicht zurücknehmen.`);
+  else melden("ok", `Rückgängig: ${schritt.name}`);
 }

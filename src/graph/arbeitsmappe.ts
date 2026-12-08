@@ -4,7 +4,7 @@
  */
 import { GraphClient, GraphFehler, KonfliktFehler } from "./client";
 import { spaltenBuchstabe, zeileAusExcel, zeileNachExcel } from "../daten/excelwerte";
-import { alleSpalten, type SpaltenTyp, type TabellenSchema, type Zeile } from "../daten/schema";
+import { alleSpalten, neueId, type SpaltenTyp, type TabellenSchema, type Zeile } from "../daten/schema";
 
 /** Gelesene Tabelle: Kopfzeile + Zeilen mit ihrem Index in der Tabelle. */
 export interface TabellenInhalt {
@@ -115,6 +115,22 @@ export class Arbeitsmappe {
       }
     }
     const idSpalte = schema.spalten[0][0];
+    // Zeilen ohne ID (z. B. direkt in Excel oder von einem Chat eingetragen) bekommen eine – sonst ließen sie sich nicht ändern
+    if (idSpalte === "ID" && kopf.includes("ID")) {
+      for (const z of zeilen) {
+        if (z.zeile.ID != null && String(z.zeile.ID).trim() !== "") continue;
+        const mitId = { ...z.zeile, ID: neueId() };
+        try {
+          await this.wb(`/tables/${name}/rows/itemAt(index=${z.index})`, {
+            method: "PATCH",
+            json: { values: [zeileNachExcel(kopf, mitId, typen)] },
+          });
+          z.zeile = mitId;
+        } catch {
+          // z. B. Datei gerade gesperrt – dann beim nächsten Lesen
+        }
+      }
+    }
     this.positionen.set(schema.name, new Map(zeilen.map((z) => [String(z.zeile[idSpalte]), z.index])));
     this.koepfe.set(schema.name, kopf);
     return { kopf, zeilen };

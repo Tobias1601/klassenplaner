@@ -1,13 +1,14 @@
 import { nichtWiederImportieren } from "../importMerken";
 import { heute, kurz, mitWochentag, plusTage, schulwoche, kalenderwoche, WOCHENTAGE_LANG, wochentag } from "../../daten/datum";
 import { useState } from "preact/hooks";
-import { dateiArt } from "../../daten/links";
+import { dateiArt, odAdresse } from "../../daten/links";
+import type { DateiEintrag } from "../../speicher/speicher";
 import type { Zeile } from "../../daten/schema";
 import { loeschen, neu, schuetzen, useTabelle } from "../../daten/store";
 import { DateiWahl } from "../DateiWahl";
 import { Symbol } from "../symbole";
 import { namensliste } from "../../zustand";
-import { appAdresse, kindName, Laden, Seite, Txt, useFaecher } from "../gemeinsam";
+import { appAdresse, kindName, Laden, odOeffnen, Seite, Txt, useFaecher } from "../gemeinsam";
 import { fachFarbe } from "../farben";
 import { geburtstage, periodeVon, zellenFuerTag } from "../planerLogik";
 import { link } from "../route";
@@ -139,8 +140,9 @@ function Schnellzugriff({ schnell }: { schnell: Zeile[] }) {
     (a, b) => String(a.Spalte).localeCompare(String(b.Spalte), "de") || Number(a.Reihenfolge) - Number(b.Reihenfolge),
   );
 
-  const anheften = async (titel: string, url: string) => {
+  const anheften = async (titel: string, url: string, e?: DateiEintrag) => {
     setWaehlen(false);
+    if (e?.driveId) url = odAdresse(e);
     const reihe = Math.max(0, ...schnell.filter((s) => s.Spalte === "Dateien").map((s) => Number(s.Reihenfolge) || 0)) + 1;
     await neu("einstellungen", "Schnellzugriff", [
       { Spalte: "Dateien", Titel: schuetzen(titel.replace(/\.\w{2,5}$/, "")), ZielTyp: "Datei", Ziel: url, Reihenfolge: reihe },
@@ -168,12 +170,13 @@ function Schnellzugriff({ schnell }: { schnell: Zeile[] }) {
           const ziel = String(s.Ziel ?? "");
           const ansicht = s.ZielTyp === "Ansicht";
           const intern = ansicht ? null : appAdresse(ziel);
-          const href = ansicht ? link(...ziel.split("?")[0].split("/")) : intern ?? (ziel.startsWith("https://") ? ziel : undefined);
+          const od = !ansicht && ziel.startsWith("od:");
+          const href = ansicht ? link(...ziel.split("?")[0].split("/")) : od ? "#" : intern ?? (ziel.startsWith("https://") ? ziel : undefined);
           const inhalt = (
             <>
               <span class="leise klein">{String(s.Spalte ?? "")}</span>
               <span class="zeile eng">
-                {!ansicht && <Symbol name={dateiArt(ziel) === "web" ? "web" : dateiArt(ziel)} />}
+                {!ansicht && <Symbol name={dateiArt(od ? String(s.Titel ?? "") : ziel)} />}
                 <Txt t={s.Titel} />
               </span>
             </>
@@ -181,7 +184,13 @@ function Schnellzugriff({ schnell }: { schnell: Zeile[] }) {
           return (
             <span key={String(s.ID)} class="kachel-rahmen">
               {href ? (
-                <a class="kachel" href={href} target={ansicht || intern ? undefined : "_blank"} rel="noopener noreferrer">
+                <a
+                  class="kachel"
+                  href={href}
+                  target={ansicht || intern || od ? undefined : "_blank"}
+                  rel="noopener noreferrer"
+                  onClick={od ? (ev) => (ev.preventDefault(), odOeffnen(ziel)) : undefined}
+                >
                   {inhalt}
                 </a>
               ) : (
@@ -207,7 +216,7 @@ function Schnellzugriff({ schnell }: { schnell: Zeile[] }) {
           );
         })}
       </div>
-      {waehlen && <DateiWahl onWahl={(t, u) => void anheften(t, u)} schliessen={() => setWaehlen(false)} />}
+      {waehlen && <DateiWahl onWahl={(t, u, e) => void anheften(t, u, e)} schliessen={() => setWaehlen(false)} />}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { DateiSchluessel } from "../../daten/schema";
 import { DATEIEN, dateiPfade, mitJahr } from "../../daten/schema";
-import { aendern, laden, loeschen, neu, useTabelle, zumBearbeiten } from "../../daten/store";
+import { aendern, alsEinSchritt, laden, loeschen, neu, useTabelle, zumBearbeiten } from "../../daten/store";
 import { KONFIG } from "../../konfig";
 import { gewaehlterOrdner } from "../../speicher/datenordner";
 import { OrdnerWaehlen } from "../Einrichtung";
@@ -10,6 +10,7 @@ import { Laden, Seite } from "../gemeinsam";
 import { fachFarbe, farbStil } from "../farben";
 import { link } from "../route";
 import { DatenschutzTest } from "./DatenschutzTest";
+import { NamensCheck } from "./NamensCheck";
 import { BUNDESLAENDER, freieTageAusText, schulfreieTage, type Bundesland } from "../../daten/ferien";
 import { mitWochentag } from "../../daten/datum";
 
@@ -35,6 +36,7 @@ export function Einstellungen() {
       <Stundenplan />
       <Faecher />
       <Dateien />
+      <NamensCheck />
       <DatenschutzTest />
     </Seite>
   );
@@ -72,7 +74,9 @@ function FerienEintragen() {
     if (!window.confirm(`${weg.length} schulfreie ${weg.length === 1 ? "Tag" : "Tage"} löschen? Die Tage sind danach im Planer wieder normale Schultage.`)) return;
     setLaeuft(true);
     try {
-      for (const t of weg) await loeschen("planer", "Termine", t, true);
+      await alsEinSchritt("Schulfreie Tage gelöscht", async () => {
+        for (const t of weg) await loeschen("planer", "Termine", t, true);
+      });
       melden("ok", `${weg.length} schulfreie ${weg.length === 1 ? "Tag" : "Tage"} gelöscht.`);
       setWahl(new Set());
     } catch {

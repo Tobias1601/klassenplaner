@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { Namensliste } from "../datenschutz/namensliste";
+import { DEMO_KINDER } from "../demo/beispielDaten";
+import { odLesen, zerlegen } from "./links";
+import { adressenSammeln, namenPruefen, type Tabelle } from "./namensCheck";
+
+const liste = Namensliste.ausZeilen(DEMO_KINDER);
+const pseudo = (t: string) => {
+  const r = liste.pseudonymisieren(t);
+  return { text: r.text, namen: r.ersetzungen.map((e) => e.original) };
+};
+const SP = "https://schule-my.sharepoint.com/personal/x/Documents/KC1/Bewertungsbogen_Alva.pdf";
+
+const tabellen: Tabelle[] = [
+  {
+    datei: "planer",
+    tabelle: "Stunden",
+    zeilen: [
+      { ID: "s1", Fach: "D", Text: "Alva liest vor" },
+      { ID: "s2", Fach: "Bruno Hörtest", Text: "Ansage" },
+      { ID: "s3", Fach: "M", Text: "[Bogen](https://example.org/a) ohne Namen" },
+      { ID: "s4", Fach: "M", Text: `Siehe ${SP}` },
+    ],
+  },
+  {
+    datei: "einstellungen",
+    tabelle: "Faecher",
+    zeilen: [
+      { Kuerzel: "D", Name: "Deutsch" },
+      { Kuerzel: "Bruno Hörtest: Unterlagen", Name: "x" },
+    ],
+  },
+  {
+    datei: "verknuepfungen",
+    tabelle: "Verknuepfungen",
+    zeilen: [{ ID: "v1", ZielTyp: "Kind", ZielID: "K01", DriveItemId: null, Name: "Bewertungsbogen_Alva.pdf", Titel: "Bogen", Url: SP + "?activeCell=%27A%27!A1" }],
+  },
+  { datei: "einstellungen", tabelle: "Listen", zeilen: [{ Liste: "LinkUmzug", Wert: `abc\t${SP}`, Reihenfolge: 0 }] },
+];
+
+describe("Namens-Check (erfundene Daten)", () => {
+  it("sammelt OneDrive-Adressen ohne Tabellenblatt-Zusatz", () => {
+    expect(adressenSammeln(tabellen)).toEqual([SP]);
+  });
+
+  const dateien = new Map([[SP, { driveId: "b!dr", id: "01ITEM" }]]);
+  const a = namenPruefen(tabellen, { pseudo, faecher: new Set(["D", "M"]), dateien });
+  const zu = (id: string) => a.find((x) => x.zeile.ID === id || x.zeile.Kuerzel === id);
+
+  it("ersetzt Namen in Textfeldern", () => {
+    expect(zu("s1")?.neu).toEqual({ Text: "K01 liest vor" });
+    expect(zu("s1")?.namen).toEqual(["Alva"]);
+  });
+
+  it("schiebt Notizen aus der Fach-Spalte in den Text", () => {
+    expect(zu("s2")?.neu).toEqual({ Fach: null, Text: "K02 Hörtest\nAnsage" });
+  });
+
+  it("lässt Texte ohne Namen in Ruhe (auch wenn Links anders geschrieben würden)", () => {
+    expect(zu("s3")).toBeUndefined();
+  });
+
+  it("ersetzt Adressen im Text durch Kennungen", () => {
+    const t = String(zu("s4")?.neu?.Text);
+    expect(t).toBe("Siehe od:b!dr/01ITEM");
+    expect(zerlegen(t)[1]).toEqual({ art: "link", titel: "Datei", url: "od:b!dr/01ITEM" });
+  });
+
+  it("stellt Verknüpfungen um und behält das Tabellenblatt", () => {
+    const n = zu("v1")!.neu!;
+    expect(n.DriveItemId).toBe("01ITEM");
+    expect(n.Name).toBe("Bewertungsbogen K01.pdf");
+    expect(odLesen(String(n.Url))).toEqual({ driveId: "b!dr", id: "01ITEM", zusatz: "activeCell=%27A%27!A1" });
+  });
+
+  it("stellt gemerkte Link-Umzüge um", () => {
+    expect(a.find((x) => x.tabelle === "Listen")?.neu).toEqual({ Wert: "abc\tod:b!dr/01ITEM" });
+  });
+
+  it("löscht die falsche Fächer-Zeile, nicht die echten", () => {
+    expect(zu("Bruno Hörtest: Unterlagen")?.neu).toBeNull();
+    expect(zu("D")).toBeUndefined();
+  });
+});

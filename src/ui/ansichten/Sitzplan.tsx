@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { heute, kurz } from "../../daten/datum";
 import type { Wert } from "../../daten/schema";
-import { aendern, loeschen, neu, useTabelle } from "../../daten/store";
+import { aendern, alsEinSchritt, loeschen, neu, useTabelle } from "../../daten/store";
 import { namensliste } from "../../zustand";
 import { Bestaetigen, kindName, Laden, Seite } from "../gemeinsam";
 
@@ -77,8 +77,10 @@ export function Sitzplan() {
 
   const planLoeschen = async () => {
     if (!plan) return;
-    for (const x of meine) await loeschen("organisation", "Sitzplaetze", x);
-    await loeschen("organisation", "Sitzplaene", plan);
+    await alsEinSchritt("Sitzplan gelöscht", async () => {
+      for (const x of meine) await loeschen("organisation", "Sitzplaetze", x);
+      await loeschen("organisation", "Sitzplaene", plan);
+    });
     setWahl(null);
   };
 

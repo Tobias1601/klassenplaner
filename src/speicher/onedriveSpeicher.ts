@@ -284,6 +284,29 @@ export class OneDriveSpeicher implements Speicher {
     return res.blob();
   }
 
+  async dateiAdresse(o: { driveId: string; id: string }): Promise<string | null> {
+    const pfad = o.driveId ? `/drives/${o.driveId}/items/${o.id}` : `/me/drive/items/${o.id}`;
+    try {
+      return (await this.g.json<DriveItem>(`${pfad}?$select=webUrl`)).webUrl ?? null;
+    } catch (e) {
+      if (e instanceof GraphFehler && (e.status === 404 || e.status === 403 || e.status === 400)) return null;
+      throw e;
+    }
+  }
+
+  async dateiZuAdresse(url: string): Promise<{ driveId: string; id: string } | null> {
+    // Graph nimmt jede Adresse eines Elements als „Freigabe“: u! + base64url
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(url))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
+    try {
+      const item = await this.g.json<DriveItem>(`/shares/u!${b64}/driveItem?$select=id,parentReference`);
+      const driveId = item.parentReference?.driveId;
+      return driveId ? { driveId, id: item.id } : null;
+    } catch (e) {
+      if (e instanceof GraphFehler && e.status >= 400 && e.status < 500) return null;
+      throw e;
+    }
+  }
+
   async blaetterLesen(datei: DateiEintrag): Promise<Blatt[]> {
     if (!/\.xlsx$/i.test(datei.name)) {
       throw new Error(`„${datei.name}“ ist keine Excel-Datei (.xlsx). Google Sheets bitte vorher als Excel herunterladen.`);

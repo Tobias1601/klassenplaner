@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Zeile } from "../daten/schema";
-import { aendern, aktuell, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../daten/store";
+import { aendern, aktuell, alsEinSchritt, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../daten/store";
 import { kurz, WOCHENTAGE, wochentag } from "../daten/datum";
 import { lernwoerterLesen, lernwoerterText } from "../daten/lernwoerter";
 import { wochenSheetLesen } from "../daten/wochenSheet";
@@ -239,12 +239,15 @@ function Lernwoerter({ sw }: { sw: number }) {
     const neue = lernwoerterLesen(text);
     if (!neue.length) return setEinfuegen(false);
     let ab = naechste;
-    if (liste.length && window.confirm(`Die ${liste.length} vorhandenen Lernwörter ersetzen?\n(Abbrechen = unten anhängen)`)) {
-      for (const z of liste) await loeschen("planer", "Lernwoerter", z, true).catch(() => undefined);
-      ab = 1;
-    }
+    const ersetzen = liste.length > 0 && window.confirm(`Die ${liste.length} vorhandenen Lernwörter ersetzen?\n(Abbrechen = unten anhängen)`);
     try {
-      await neu("planer", "Lernwoerter", neue.map((x, i) => ({ SW: sw, Nr: ab + i, Wort: schuetzen(x.wort) || null, Satz: schuetzen(x.satz) || null })), true);
+      await alsEinSchritt("Lernwörter eingefügt", async () => {
+        if (ersetzen) {
+          for (const z of liste) await loeschen("planer", "Lernwoerter", z, true).catch(() => undefined);
+          ab = 1;
+        }
+        await neu("planer", "Lernwoerter", neue.map((x, i) => ({ SW: sw, Nr: ab + i, Wort: schuetzen(x.wort) || null, Satz: schuetzen(x.satz) || null })), true);
+      });
       setText("");
       setEinfuegen(false);
     } catch {
@@ -389,9 +392,11 @@ function AusSheet({ sw }: { sw: number }) {
       }
       const was = [felder && `${felder} Felder (Themen, Einführung, Aufgaben …)`, lw.length && `${lw.length} Lernwörter`].filter(Boolean).join(" und ");
       if (!window.confirm(`${was} aus „${datei.name}“ übernehmen?\n\nWas in der App schon steht, bleibt unverändert – nur leere Felder werden ergänzt. Die Datei selbst wird nicht verändert.`)) return;
-      for (const a of aenderungen) await aendern("planer", "Wochenplan", a.alt, a.werte, true);
-      if (neue.length) await neu("planer", "Wochenplan", neue, true);
-      if (lw.length) await neu("planer", "Lernwoerter", lw.map((x, i) => ({ SW: sw, Nr: i + 1, Wort: schuetzen(x.wort) || null, Satz: schuetzen(x.satz) || null })), true);
+      await alsEinSchritt(`Übernahme aus „${datei.name}“`, async () => {
+        for (const a of aenderungen) await aendern("planer", "Wochenplan", a.alt, a.werte, true);
+        if (neue.length) await neu("planer", "Wochenplan", neue, true);
+        if (lw.length) await neu("planer", "Lernwoerter", lw.map((x, i) => ({ SW: sw, Nr: i + 1, Wort: schuetzen(x.wort) || null, Satz: schuetzen(x.satz) || null })), true);
+      });
       melden("ok", `Aus „${datei.name}“ übernommen: ${was}.`);
     } catch (e) {
       melden("fehler", `Übernehmen: ${e instanceof Error ? e.message : String(e)}`);

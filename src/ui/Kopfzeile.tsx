@@ -1,5 +1,6 @@
 import { abmelden } from "../auth/anmeldung";
 import { demoBeenden } from "../start";
+import { rueckgaengig, verlauf } from "../daten/store";
 import { allesVerwerfen, hell, klarnamen, kontoName, phase, speicher } from "../zustand";
 import { link } from "./route";
 import { Symbol } from "./symbole";
@@ -22,6 +23,17 @@ export function Kopfzeile() {
         {demo && <span class="etikett warn">Demo</span>}
       </a>
       <div class="kopf-rechts">
+        {phase.value === "bereit" && verlauf.value.length > 0 && (
+          <button
+            type="button"
+            class="symbolknopf"
+            onClick={() => void rueckgaengig()}
+            title={`Rückgängig: ${verlauf.value[verlauf.value.length - 1].name} (Cmd+Z)`}
+          >
+            <Symbol name="zurueck" />
+            <span class="nur-breit">Rückgängig</span>
+          </button>
+        )}
         {angemeldet && (
           <button
             type="button"

@@ -9,6 +9,7 @@ export type ErgebnisArt = "Bewertungsbogen" | "Korrektur" | "Datei";
 
 export interface ErgebnisDatei {
   id: string;
+  driveId?: string;
   name: string;
   webUrl: string;
   /** Unterordner, in dem die Datei liegt (kann auch den Namen des Kindes tragen) */

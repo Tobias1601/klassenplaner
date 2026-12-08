@@ -1,12 +1,12 @@
 /**
  * Links in Freitext: „[Titel](https://…)“ oder nackte https-Adressen, dazu Links in die App selbst („#/leistungen/…“).
- * Nur https und „#/“ werden erkannt (kein javascript:, data: …).
+ * Nur https, „#/“ und „od:“ (OneDrive-Datei ohne Pfad, s. u.) werden erkannt (kein javascript:, data: …).
  * Adressen werden nie pseudonymisiert oder umgeschrieben – sonst gingen sie kaputt.
  */
 
 export type Teil = { art: "text"; text: string } | { art: "link"; titel: string; url: string };
 
-const MUSTER = /\[([^\]\n]{1,300})\]\((https:\/\/[^\s)]+|#\/[^\s)]*)\)|(https:\/\/[^\s<>"]+|#\/[a-z][^\s<>"]*)/g;
+const MUSTER = /\[([^\]\n]{1,300})\]\((https:\/\/[^\s)]+|#\/[^\s)]*|od:[^\s)]+)\)|(https:\/\/[^\s<>"]+|#\/[a-z][^\s<>"]*|(?<![\w:])od:[\w!-]*\/[\w!.-]+(?:\?[^\s<>"]*)?)/g;
 
 export function zerlegen(s: string): Teil[] {
   const teile: Teil[] = [];
@@ -20,7 +20,7 @@ export function zerlegen(s: string): Teil[] {
       // Satzzeichen am Ende gehören nicht zur Adresse
       url = m[3].replace(/[.,;:!?]+$/, "");
       roh = url;
-      titel = url.startsWith("#/") ? "in der App öffnen" : dateiName(url);
+      titel = url.startsWith("#/") ? "in der App öffnen" : url.startsWith("od:") ? "Datei" : dateiName(url);
     } else {
       titel = m[1];
       url = m[2];
@@ -76,4 +76,36 @@ export function dateiArt(nameOderUrl: string): DateiArt {
 /** Zieht alle Links aus einem Text (z. B. für eine Übersicht). */
 export function linksIn(s: string): { titel: string; url: string }[] {
   return zerlegen(s).flatMap((t) => (t.art === "link" ? [{ titel: t.titel, url: t.url }] : []));
+}
+
+/**
+ * OneDrive-Datei ohne Pfad: „od:{driveId}/{itemId}“, optional „?activeCell=…“ (Tabellenblatt).
+ * Die echte Adresse enthält den Ordnerpfad und Dateinamen – oft mit Kindernamen. Darum wird nur die
+ * Kennung gespeichert und die Adresse erst beim Anklicken geholt.
+ */
+export function odAdresse(e: { driveId?: string; id: string }, zusatz = ""): string {
+  return `od:${e.driveId ?? ""}/${e.id}${zusatz ? "?" + zusatz.replace(/^[?&]/, "") : ""}`;
+}
+
+export function odLesen(url: string): { driveId: string; id: string; zusatz: string } | null {
+  const m = /^od:([^/\s]*)\/([^?\s]+)(?:\?(\S*))?$/.exec(url);
+  return m ? { driveId: m[1], id: m[2], zusatz: m[3] ?? "" } : null;
+}
+
+/** Adresse einer Datei in OneDrive/SharePoint (enthält meist Pfad und Dateinamen) */
+export function istOneDriveAdresse(url: string): boolean {
+  return /^https:\/\/([\w-]+\.sharepoint\.com|([\w-]+\.)?onedrive\.live\.com|1drv\.ms)\//i.test(url);
+}
+
+/** Teilt den Tabellenblatt-Zusatz („activeCell=…“) von einer Adresse ab. */
+export function blattZusatz(url: string): { basis: string; zusatz: string } {
+  const m = /[?&](activeCell=[^&#]*)/.exec(url);
+  if (!m) return { basis: url, zusatz: "" };
+  const basis = url.replace(m[0], m[0].startsWith("?") ? "?" : "").replace("?&", "?").replace(/\?$/, "");
+  return { basis, zusatz: m[1] };
+}
+
+/** Echte Adresse + Zusatz */
+export function mitZusatz(webUrl: string, zusatz: string): string {
+  return zusatz ? `${webUrl}${webUrl.includes("?") ? "&" : "?"}${zusatz}` : webUrl;
 }

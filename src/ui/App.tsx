@@ -1,5 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { phase, klarnamen } from "../zustand";
+import { rueckgaengig } from "../daten/store";
 import { Kopfzeile } from "./Kopfzeile";
 import { Anmeldung } from "./Anmeldung";
 import { Einrichtung } from "./Einrichtung";
@@ -70,6 +71,13 @@ export function App() {
       if (e.altKey && e.code === "KeyK") {
         e.preventDefault();
         klarnamen.value = !klarnamen.value;
+      }
+      // Cmd/Strg+Z außerhalb von Eingabefeldern: letzte eigene Änderung zurücknehmen (in Feldern gilt das normale Rückgängig)
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyZ" && phase.value === "bereit") {
+        const ziel = e.target as HTMLElement | null;
+        if (ziel?.closest("input, textarea, select, [contenteditable]")) return;
+        e.preventDefault();
+        void rueckgaengig();
       }
     };
     window.addEventListener("keydown", taste);

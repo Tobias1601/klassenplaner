@@ -53,6 +53,10 @@ export interface Speicher {
   ordnerAnlegenIn(ordner: { driveId: string; id: string }, name: string): Promise<DateiEintrag>;
   /** Lädt den Inhalt einer Datei (z. B. ein HTML-Werkzeug). */
   dateiInhalt(datei: { driveId: string; id: string }): Promise<Blob>;
+  /** Aktuelle Adresse einer Datei (driveId leer = eigenes OneDrive); null, wenn es sie nicht mehr gibt. */
+  dateiAdresse(datei: { driveId: string; id: string }): Promise<string | null>;
+  /** Datei zu einer OneDrive-/SharePoint-Adresse; null, wenn nicht gefunden. */
+  dateiZuAdresse(url: string): Promise<{ driveId: string; id: string } | null>;
   /** Liest alle Blätter einer (alten) Excel-Mappe nur lesend – für den Import. */
   blaetterLesen(datei: DateiEintrag): Promise<Blatt[]>;
   /** Sitzungen schließen, Zwischenspeicher leeren */

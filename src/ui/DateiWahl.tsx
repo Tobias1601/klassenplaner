@@ -4,7 +4,7 @@
  */
 import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { dateiArt, dateiName, linkText } from "../daten/links";
+import { dateiArt, dateiName, linkText, odAdresse } from "../daten/links";
 import { schuetzen } from "../daten/store";
 import { KONFIG } from "../konfig";
 import type { DateiEintrag, OrdnerZiel } from "../speicher/speicher";
@@ -276,8 +276,9 @@ export function LinkKnopf(p: {
       {offen && (
         <DateiWahl
           schliessen={() => setOffen(false)}
-          onWahl={(titel, url) => {
+          onWahl={(titel, url, e) => {
             setOffen(false);
+            if (e?.driveId) url = odAdresse(e);
             const [a, b] = pos.current ?? [p.wert.length, p.wert.length];
             const vor = p.wert.slice(0, a);
             const nach = p.wert.slice(b);

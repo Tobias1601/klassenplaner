@@ -129,6 +129,19 @@ export class DemoSpeicher implements Speicher {
     const st = this.daten.get("planer/Stunden")!;
     if (st[1]) st[1] = { ...st[1], Text: `${st[1].Text ?? ""}\n[Ansage 1](${tab(11111)}) · [Ansage 2](${tab(22222)})`.trim() };
     if (st[0]) st[0] = { ...st[0], Text: `${st[0].Text ?? ""}\n[Lesepass](${g("1LeSePaSsxxxxxxxxxxxxxx")}) · [Quiz](https://docs.google.com/forms/d/1QuIzFoRmUlArxxxxxxxx/viewform)`.trim() };
+
+    // erfundene Altlasten für den Namens-Check: Klarnamen (Demo-Kinder), eine Notiz in der Fach-Spalte, eine falsche Fächer-Zeile
+    // und OneDrive-Adressen mit Dateinamen
+    const [a, b] = DEMO_KINDER;
+    const sp = (pfad: string) => `https://demo-my.sharepoint.com/personal/lehrkraft/Documents/${pfad.split("/").map(encodeURIComponent).join("/")}`;
+    if (st[2]) st[2] = { ...st[2], Text: `${st[2].Text ?? ""}\n${a.Vorname} hat heute vorgelesen.`.trim() };
+    if (st[3]) st[3] = { ...st[3], Fach: `${b.Vorname} Hörtest: Unterlagen mitnehmen` };
+    this.daten.get("einstellungen/Faecher")?.push({ Kuerzel: `${b.Vorname} Hörtest: Unterlagen`, Name: "", Farbe: null, Reihenfolge: 99 });
+    this.daten.get("verknuepfungen/Verknuepfungen")!.push(
+      mitMeta({ ID: "vk-sp1", ZielTyp: "Kind", ZielID: "K01", DriveItemId: "gke0p", Name: `Bewertungsbogen_${a.Vorname}.pdf`, Pfad: null, MimeTyp: "application/pdf", Titel: "Bewertungsbogen", Url: sp(`Google Drive Kopie/Deutsch/Kompetenzcheck Deutsch 1/Ergebnisse/Bewertungsbogen_${a.Vorname}.pdf`) }, "Import"),
+      mitMeta({ ID: "vk-sp2", ZielTyp: "Kind", ZielID: "K02", DriveItemId: null, Name: "Weg.pdf", Pfad: null, MimeTyp: null, Titel: "Gibt es nicht mehr", Url: sp("Alt/Weg.pdf") }, "Import"),
+    );
+    this.daten.get("einstellungen/Listen")!.push({ Liste: "LinkUmzug", Wert: `1DeMoGoOgLeIdxxxxxxxx\t${sp("Google Drive Kopie/Deutsch/Lesepass.pdf")}`, Reihenfolge: 0 });
   }
 
   async pruefen(): Promise<PruefErgebnis> {
@@ -222,6 +235,18 @@ export class DemoSpeicher implements Speicher {
     DEMO_ORDNER[o.id].push(e);
     DEMO_ORDNER[e.id] = [];
     return e;
+  }
+
+  async dateiAdresse(o: { driveId: string; id: string }): Promise<string | null> {
+    await new Promise((r) => setTimeout(r, 120));
+    return Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.webUrl ?? null;
+  }
+
+  async dateiZuAdresse(url: string): Promise<{ driveId: string; id: string } | null> {
+    await new Promise((r) => setTimeout(r, 60));
+    const name = decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? "");
+    const e = Object.values(DEMO_ORDNER).flat().find((x) => x.name === name || x.webUrl === url);
+    return e ? { driveId: e.driveId, id: e.id } : null;
   }
 
   async dateiInhalt(o: { driveId: string; id: string }): Promise<Blob> {

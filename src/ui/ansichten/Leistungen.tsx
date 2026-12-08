@@ -3,7 +3,7 @@ import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { heute, kurz } from "../../daten/datum";
 import type { Zeile } from "../../daten/schema";
-import { aktuell, aendern, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../../daten/store";
+import { aendern, aktuell, alsEinSchritt, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../../daten/store";
 import { melden, namensliste } from "../../zustand";
 import { Bestaetigen, kindName, Laden, PlusWert, Seite, textAuf, useAmpel, useAutoHoehe, useListe } from "../gemeinsam";
 import { farbStil, plusFarbe } from "../farben";
@@ -172,6 +172,10 @@ function Uebersicht({ pruef, erg }: { pruef: Zeile[]; erg: Zeile[] }) {
 
 /** Prüfungen samt Teilbereichen, Ergebnissen und angehefteten Dateien löschen (Dateien selbst bleiben). */
 async function pruefungenLoeschen(ids: string[]) {
+  await alsEinSchritt(ids.length === 1 ? "Prüfung gelöscht" : `${ids.length} Prüfungen gelöscht`, () => pruefungenLoeschenJetzt(ids));
+}
+
+async function pruefungenLoeschenJetzt(ids: string[]) {
   const weg = new Set(ids);
   await nichtWiederImportieren("Pruefungen", aktuell("leistungen", "Pruefungen").filter((x) => weg.has(String(x.ID))));
   for (const e of aktuell("leistungen", "Ergebnisse").filter((x) => weg.has(String(x.PruefungID)))) await loeschen("leistungen", "Ergebnisse", e);
