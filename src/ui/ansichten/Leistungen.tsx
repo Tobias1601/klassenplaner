@@ -128,6 +128,7 @@ function Uebersicht({ pruef, erg }: { pruef: Zeile[]; erg: Zeile[] }) {
             <button type="button" class="knopf" onClick={() => setWahl([])}>Auswahl aufheben</button>
           </div>
         )}
+        <div class="tabelle-rahmen">
         <table class="tabelle klickbar">
           <thead>
             <tr><th aria-label="Auswahl" /><th>Datum</th><th>Fach</th><th>Art</th><th>Titel</th><th class="zahl">eingetragen</th><th class="zahl">Ø</th></tr>
@@ -161,6 +162,7 @@ function Uebersicht({ pruef, erg }: { pruef: Zeile[]; erg: Zeile[] }) {
             {!liste.length && <tr><td colSpan={7} class="leise">Noch keine Prüfungen.</td></tr>}
           </tbody>
         </table>
+        </div>
         </>
         )}
       </section>

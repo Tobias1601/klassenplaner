@@ -1,6 +1,6 @@
 /** Kleine, wiederverwendbare Bausteine. */
 import type { ComponentChildren, RefObject } from "preact";
-import { useLayoutEffect } from "preact/hooks";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import type { Zeile } from "../daten/schema";
 import { useTabelle } from "../daten/store";
 import { dateiArt, dateiName, zerlegen } from "../daten/links";
@@ -243,4 +243,18 @@ export function useAutoHoehe(ref: RefObject<HTMLTextAreaElement | null>, wert: s
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref.current]);
+}
+
+/** true, solange der Bildschirm schmal ist (Handy). */
+export function useSchmal(grenze = 640): boolean {
+  const abfrage = `(max-width: ${grenze}px)`;
+  const [schmal, setSchmal] = useState(() => typeof window !== "undefined" && window.matchMedia(abfrage).matches);
+  useEffect(() => {
+    const m = window.matchMedia(abfrage);
+    const neu = () => setSchmal(m.matches);
+    neu();
+    m.addEventListener("change", neu);
+    return () => m.removeEventListener("change", neu);
+  }, [abfrage]);
+  return schmal;
 }

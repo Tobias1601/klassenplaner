@@ -8,7 +8,7 @@ import { LinkKnopf } from "../DateiWahl";
 import { Verknuepfungen } from "../Verknuepfungen";
 import { themenFuer, Wochenplan } from "../Wochenplan";
 import { Wochenordner } from "../Wochenordner";
-import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useListe } from "../gemeinsam";
+import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useListe, useSchmal } from "../gemeinsam";
 import { fachFarbe } from "../farben";
 import { geburtstage, periodeVon, zellenFuerTag, type Zelle } from "../planerLogik";
 import { gehe, link } from "../route";
@@ -29,6 +29,8 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
   const faecher = useFaecher();
   const [bearbeite, setBearbeite] = useState<string | null>(null); // "datum|stunde"
   const [uebersicht, setUebersicht] = useState(false);
+  const schmal = useSchmal();
+  const [tagNr, setTagNr] = useState(() => Math.max(0, tage.indexOf(h)));
 
   // Pfeiltasten wechseln die Woche (wenn nicht gerade getippt wird)
   useEffect(() => {
@@ -55,6 +57,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
     for (const t of termine.filter((x) => x.Art === "Schulfrei" && x.Datum === d)) void loeschen("planer", "Termine", t).catch(() => undefined);
   };
   const periode = periodeVon(sw, perioden);
+  const sichtbar = tage.map((d, i) => ({ d, i })).filter((x) => !schmal || x.i === Math.min(tagNr, 4));
   const wochenZeile = wochen.find((x) => Number(x.SW) === sw) ?? null;
 
   return (
@@ -77,9 +80,20 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
         <Jahresuebersicht sw={sw} heuteSW={schulwoche(h)} perioden={perioden} wochen={wochen} termine={termine} waehle={(x) => { setUebersicht(false); gehe("woche", x); }} />
       )}
       <div class="woche-layout">
-        <div class="wochenraster" style={{ gridTemplateColumns: `4.5rem repeat(5, minmax(0, 1fr))` }}>
+        <div class="wochenraster-rahmen">
+        {schmal && (
+          <div class="segment tag-wahl" role="tablist" aria-label="Tag wählen">
+            {tage.map((d, i) => (
+              <button key={d} type="button" role="tab" aria-selected={i === tagNr}
+                class={"knopf" + (i === tagNr ? " haupt" : "") + (d === h ? " ist-heute" : "")} onClick={() => { setTagNr(i); setBearbeite(null); }}>
+                {WOCHENTAGE[i]}
+              </button>
+            ))}
+          </div>
+        )}
+        <div class="wochenraster" style={{ gridTemplateColumns: schmal ? `3.6rem minmax(0, 1fr)` : `4.5rem repeat(5, minmax(0, 1fr))` }}>
           <div class="kopfzelle" />
-          {tage.map((d, i) => (
+          {sichtbar.map(({ d, i }) => (
             <div key={d} class={"kopfzelle" + (d === h ? " heute" : "") + (schulfrei.has(d) ? " frei" : "")}>
               {WOCHENTAGE[i]} <span class="leise">{kurz(d)}</span>
               {schulfrei.has(d) ? (
@@ -103,7 +117,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
                 <strong>{pause ? "Pause" : nr + "."}</strong>
                 <span class="leise klein">{String(r.Beginn)}–{String(r.Ende)}</span>
               </div>,
-              ...tage.map((d) => {
+              ...sichtbar.map(({ d }) => {
                 const z = zellenFuerTag(d, [r], plan, stunden)[0];
                 const schluessel = `${d}|${nr}`;
                 return (
@@ -125,6 +139,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
               }),
             ];
           })}
+        </div>
         </div>
 
         <aside class="woche-seite">
