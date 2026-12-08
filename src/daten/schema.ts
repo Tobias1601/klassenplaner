@@ -145,10 +145,10 @@ export const DATEIEN: DateiSchema[] = [
     pfad: UEBERSICHT,
     tabellen: [
       t("Wochen", "ID, SW:zahl, KW:zahl, Montag:datum, Periode:zahl, Info, OrdnerId"),
-      t("Stunden", "ID, Datum:datum, Stunde, Fach, Markiert:bool, Text, Entfaellt:bool"),
+      t("Stunden", "ID, Datum:datum, Stunde, Fach, Markiert:bool, Text, Entfaellt:bool, ThemaID"),
       t("Termine", "ID, Datum:datum, Uhrzeit, Text, Art"),
       // Wochenplan je Schulwoche und Fach: Teil „1“–„3“ = Thema 1–3, „Zusatz“, „HÜ“ (Text der Hausübung in Einfuehrung)
-      t("Wochenplan", "ID, SW:zahl, Fach, Teil, Thema, Einfuehrung, Aufgabe1, Aufgabe2, Aufgabe3, Aufgabe4, Aufgabe5"),
+      t("Wochenplan", "ID, SW:zahl, Fach, Teil, Thema, Einfuehrung, Aufgabe1, Aufgabe2, Aufgabe3, Aufgabe4, Aufgabe5, Notizen"),
     ],
   },
   {

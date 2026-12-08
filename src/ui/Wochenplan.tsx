@@ -6,13 +6,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Zeile } from "../daten/schema";
 import { aendern, aktuell, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../daten/store";
+import { kurz, WOCHENTAGE, wochentag } from "../daten/datum";
 import { fachFarbe } from "./farben";
 import { useAutoHoehe, useFaecher } from "./gemeinsam";
 
 export const TEILE = ["1", "2", "3", "Zusatz", "HÜ"] as const;
 export const TEIL_NAME: Record<string, string> = { "1": "Thema 1", "2": "Thema 2", "3": "Thema 3", Zusatz: "Zusatz", "HÜ": "Hausübung" };
 const AUFGABEN = ["Aufgabe1", "Aufgabe2", "Aufgabe3", "Aufgabe4", "Aufgabe5"] as const;
-const FELDER = ["Thema", "Einfuehrung", ...AUFGABEN] as const;
+const FELDER = ["Thema", "Einfuehrung", ...AUFGABEN, "Notizen"] as const;
 const STANDARD_FAECHER = ["D", "M"];
 
 const finde = (zeilen: Zeile[], sw: number, fach: string, teil: string) =>
@@ -42,7 +43,7 @@ async function feldSpeichern(sw: number, fach: string, teil: string, feld: strin
   return jetzt;
 }
 
-export function Wochenplan({ sw }: { sw: number }) {
+export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
   const zeilen = useTabelle("planer", "Wochenplan");
   const faecher = useFaecher();
   const [extra, setExtra] = useState<string[]>([]);
@@ -99,18 +100,18 @@ export function Wochenplan({ sw }: { sw: number }) {
                     </button>
                   );
                 }
-                return <Block key={teil} sw={sw} fach={fach} teil={teil} z={z} />;
+                return <Block key={teil} sw={sw} fach={fach} teil={teil} z={z} stunden={stunden} />;
               })}
             </div>
           );
         })}
       </div>
-      <p class="leise klein">Wird beim Verlassen eines Feldes gespeichert – in 1_Übersicht.xlsx, Blatt „Wochenplan“.</p>
+      <p class="leise klein">Wird beim Verlassen eines Feldes gespeichert – in 1_Übersicht.xlsx, Blatt „Wochenplan“. Einteilen: unter „Stunden“ ein Thema auf eine Stunde ziehen oder die Stunde antippen.</p>
     </section>
   );
 }
 
-function Block({ sw, fach, teil, z }: { sw: number; fach: string; teil: string; z: Zeile | null }) {
+function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil: string; z: Zeile | null; stunden: Zeile[] }) {
   const w = (f: string) => zumBearbeiten(String(z?.[f] ?? ""));
   const set = (f: string) => (t: string) => void feldSpeichern(sw, fach, teil, f, t).catch(() => undefined);
   if (teil === "HÜ") {
@@ -135,6 +136,7 @@ function Block({ sw, fach, teil, z }: { sw: number; fach: string; teil: string; 
           <Feld wert={w("Thema")} platz="Thema" fett onSet={set("Thema")} />
         </div>
       )}
+      {teil !== "Zusatz" && z?.Thema && <Eingeteilt id={String(z.ID)} stunden={stunden} />}
       {teil !== "Zusatz" && <Feld wert={w("Einfuehrung")} platz="Einführung (Material, gemeinsame Aufgaben …)" onSet={set("Einfuehrung")} />}
       <ol class="wp-aufgaben">
         {AUFGABEN.slice(0, zeigen).map((a, i) => (
@@ -143,8 +145,26 @@ function Block({ sw, fach, teil, z }: { sw: number; fach: string; teil: string; 
           </li>
         ))}
       </ol>
+      <Feld wert={w("Notizen")} platz="Notizen (Material, Kopien, Ideen …)" onSet={set("Notizen")} />
     </div>
   );
+}
+
+/** „eingeteilt: Mo 1., Mi 2.“ – in welchen Stunden das Thema schon steht */
+function Eingeteilt({ id, stunden }: { id: string; stunden: Zeile[] }) {
+  const s = stundenMitThema(stunden, id);
+  if (!s.length) return <p class="wp-eingeteilt leise klein">noch in keiner Stunde</p>;
+  return (
+    <p class="wp-eingeteilt klein">
+      eingeteilt: {s.map((x) => `${WOCHENTAGE[wochentag(String(x.Datum)) - 1] ?? kurz(String(x.Datum))} ${String(x.Stunde)}.`).join(", ")}
+    </p>
+  );
+}
+
+export function stundenMitThema(stunden: Zeile[], id: string): Zeile[] {
+  return stunden
+    .filter((x) => String(x.ThemaID ?? "") === id)
+    .sort((a, b) => String(a.Datum).localeCompare(String(b.Datum)) || String(a.Stunde).localeCompare(String(b.Stunde), "de", { numeric: true }));
 }
 
 function Feld(p: { wert: string; platz: string; fett?: boolean; onSet: (t: string) => void }) {
@@ -168,10 +188,18 @@ function Feld(p: { wert: string; platz: string; fett?: boolean; onSet: (t: strin
   );
 }
 
-/** Themen einer Woche für ein Fach (für die Auswahl im Tagesraster) */
-export function themenFuer(zeilen: Zeile[], sw: number, fach: string): { teil: string; thema: string }[] {
+export interface Thema {
+  id: string;
+  fach: string;
+  teil: string;
+  thema: string;
+  zeile: Zeile;
+}
+
+/** Thema 1–3 einer Woche (alle Fächer, Reihenfolge wie im Wochenplan) */
+export function themenDerWoche(zeilen: Zeile[], sw: number): Thema[] {
   return zeilen
-    .filter((z) => Number(z.SW) === sw && String(z.Fach) === fach && ["1", "2", "3"].includes(String(z.Teil)) && z.Thema)
-    .sort((a, b) => String(a.Teil).localeCompare(String(b.Teil)))
-    .map((z) => ({ teil: String(z.Teil), thema: zumBearbeiten(String(z.Thema)) }));
+    .filter((z) => Number(z.SW) === sw && ["1", "2", "3"].includes(String(z.Teil)) && z.Thema && z.ID)
+    .sort((a, b) => String(a.Fach).localeCompare(String(b.Fach)) || String(a.Teil).localeCompare(String(b.Teil)))
+    .map((z) => ({ id: String(z.ID), fach: String(z.Fach), teil: String(z.Teil), thema: zumBearbeiten(String(z.Thema)), zeile: z }));
 }

@@ -6,7 +6,7 @@ import { namensliste } from "../../zustand";
 import { linksIn } from "../../daten/links";
 import { LinkKnopf } from "../DateiWahl";
 import { Verknuepfungen } from "../Verknuepfungen";
-import { themenFuer, Wochenplan } from "../Wochenplan";
+import { stundenMitThema, themenDerWoche, Wochenplan, type Thema } from "../Wochenplan";
 import { Wochenordner } from "../Wochenordner";
 import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useListe, useSchmal } from "../gemeinsam";
 import { fachFarbe } from "../farben";
@@ -30,6 +30,12 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
   const [bearbeite, setBearbeite] = useState<string | null>(null); // "datum|stunde"
   const [uebersicht, setUebersicht] = useState(false);
   const schmal = useSchmal();
+  const [ansicht, setAnsichtRoh] = useState<"stunden" | "planung">(() => (localStorage.getItem(ANSICHT) === "planung" ? "planung" : "stunden"));
+  const setAnsicht = (a: "stunden" | "planung") => {
+    localStorage.setItem(ANSICHT, a);
+    setAnsichtRoh(a);
+  };
+  const wochenplan = useTabelle("planer", "Wochenplan") ?? [];
   const [tagNr, setTagNr] = useState(() => Math.max(0, tage.indexOf(h)));
 
   // Pfeiltasten wechseln die Woche (wenn nicht gerade getippt wird)
@@ -57,6 +63,8 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
     for (const t of termine.filter((x) => x.Art === "Schulfrei" && x.Datum === d)) void loeschen("planer", "Termine", t).catch(() => undefined);
   };
   const periode = periodeVon(sw, perioden);
+  const themen = themenDerWoche(wochenplan, sw);
+  const themaVon = (z: Zelle) => (z.eintrag?.ThemaID ? themen.find((t) => t.id === String(z.eintrag!.ThemaID)) ?? null : null);
   const sichtbar = tage.map((d, i) => ({ d, i })).filter((x) => !schmal || x.i === Math.min(tagNr, 4));
   const wochenZeile = wochen.find((x) => Number(x.SW) === sw) ?? null;
 
@@ -79,8 +87,16 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
       {uebersicht && (
         <Jahresuebersicht sw={sw} heuteSW={schulwoche(h)} perioden={perioden} wochen={wochen} termine={termine} waehle={(x) => { setUebersicht(false); gehe("woche", x); }} />
       )}
+      <div class="segment woche-ansicht" role="tablist" aria-label="Ansicht">
+        <button type="button" role="tab" aria-selected={ansicht === "stunden"} class={"knopf" + (ansicht === "stunden" ? " haupt" : "")} onClick={() => setAnsicht("stunden")}>Stunden</button>
+        <button type="button" role="tab" aria-selected={ansicht === "planung"} class={"knopf" + (ansicht === "planung" ? " haupt" : "")} onClick={() => setAnsicht("planung")}>Planung</button>
+      </div>
+      {ansicht === "planung" ? (
+        <Wochenplan sw={sw} stunden={stunden.filter((x) => tage.includes(String(x.Datum)))} />
+      ) : (
       <div class="woche-layout">
         <div class="wochenraster-rahmen">
+        <ThemenLeiste themen={themen} stunden={stunden.filter((x) => tage.includes(String(x.Datum)))} zurPlanung={() => setAnsicht("planung")} schmal={schmal} />
         {schmal && (
           <div class="segment tag-wahl" role="tablist" aria-label="Tag wählen">
             {tage.map((d, i) => (
@@ -130,7 +146,8 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
                     heute={d === h}
                     farbe={z.fach ? fachFarbe(faecher.get(z.fach)) : ""}
                     fachName={String(faecher.get(z.fach)?.Name ?? z.fach)}
-                    sw={sw}
+                    thema={themaVon(z)}
+                    themen={themen}
                     offen={bearbeite === schluessel}
                     oeffnen={() => setBearbeite(schluessel)}
                     schliessen={() => setBearbeite(null)}
@@ -164,7 +181,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
           <Periodenuebersicht periode={periode} perioden={perioden} termine={termine} />
         </aside>
       </div>
-      <Wochenplan sw={sw} />
+      )}
     </Seite>
   );
 }
@@ -178,7 +195,8 @@ function StundenZelle(p: {
   heute: boolean;
   farbe: string;
   fachName: string;
-  sw: number;
+  thema: Thema | null;
+  themen: Thema[];
   offen: boolean;
   oeffnen: () => void;
   schliessen: () => void;
@@ -187,13 +205,29 @@ function StundenZelle(p: {
   const klassen = ["stundenzelle", p.pause && "pause", p.frei && "frei", p.heute && "heute", z.entfaellt && "entfaellt", z.markiert && !p.pause && "grau"]
     .filter(Boolean)
     .join(" ");
-  if (p.offen) return <ZellEditor zelle={z} pause={p.pause} sw={p.sw} schliessen={p.schliessen} />;
+  if (p.offen) return <ZellEditor zelle={z} pause={p.pause} themen={p.themen} schliessen={p.schliessen} />;
+  const ablegbar = !p.pause && !p.frei;
   return (
     <div
       role="button"
       tabIndex={0}
       class={klassen}
       style={{ "--fach": p.farbe || "transparent" }}
+      onDragOver={(e) => {
+        if (!ablegbar || !gezogen) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "link";
+        (e.currentTarget as HTMLElement).classList.add("ablage");
+      }}
+      onDragLeave={(e) => (e.currentTarget as HTMLElement).classList.remove("ablage")}
+      onDrop={(e) => {
+        (e.currentTarget as HTMLElement).classList.remove("ablage");
+        if (!ablegbar || !gezogen) return;
+        e.preventDefault();
+        const id = gezogen;
+        gezogen = null;
+        void themaSetzen(z, id).catch(() => undefined);
+      }}
       onClick={(e) => {
         if (!(e.target as HTMLElement).closest("a")) p.oeffnen();
       }}
@@ -212,6 +246,7 @@ function StundenZelle(p: {
           {z.entfaellt && " – entfällt"}
         </span>
       )}
+      {p.thema && <span class="thema-name" title="Thema aus dem Wochenplan">{p.thema.thema}</span>}
       {z.text && (
         <span class="text">
           <Txt t={z.text} />
@@ -221,10 +256,66 @@ function StundenZelle(p: {
   );
 }
 
-function ZellEditor(p: { zelle: Zelle; pause: boolean; sw: number; schliessen: () => void }) {
+const ANSICHT = "p4d-woche-ansicht";
+
+/** gerade gezogenes Thema (ID) – sicherer als eigene Datentypen im dataTransfer (Safari) */
+let gezogen: string | null = null;
+
+/** Verknüpft eine Stunde mit einem Thema (oder löst sie mit null). */
+async function themaSetzen(z: Zelle, id: string | null) {
+  if (z.eintrag) {
+    if (String(z.eintrag.ThemaID ?? "") === (id ?? "")) return;
+    await aendern("planer", "Stunden", z.eintrag, { ThemaID: id }, true);
+  } else if (id) {
+    await neu("planer", "Stunden", [{ Datum: z.datum, Stunde: z.stunde, Fach: null, Markiert: false, Text: "", Entfaellt: false, ThemaID: id }], true);
+  }
+}
+
+function ThemenLeiste(p: { themen: Thema[]; stunden: Zeile[]; zurPlanung: () => void; schmal: boolean }) {
+  const faecher = useFaecher();
+  if (!p.themen.length) {
+    return (
+      <p class="themen-leiste leise klein">
+        Noch keine Themen für diese Woche. <button type="button" class="link" onClick={p.zurPlanung}>In „Planung“ eintragen</button>
+      </p>
+    );
+  }
+  return (
+    <div class="themen-leiste" role="group" aria-label="Themen dieser Woche">
+      <span class="leise klein">{p.schmal ? "Themen – Stunde antippen zum Einteilen:" : "Themen – auf eine Stunde ziehen:"}</span>
+      {p.themen.map((t) => {
+        const n = stundenMitThema(p.stunden, t.id).length;
+        return (
+          <span
+            key={t.id}
+            class={"chip fach thema-chip" + (n ? "" : " offen")}
+            style={{ "--fach": fachFarbe(faecher.get(t.fach)) || "var(--linie)" }}
+            draggable={!p.schmal}
+            title={`${String(faecher.get(t.fach)?.Name ?? t.fach)} · Thema ${t.teil}${n ? ` · in ${n} Stunde${n === 1 ? "" : "n"}` : " · noch nicht eingeteilt"}`}
+            onDragStart={(e) => {
+              gezogen = t.id;
+              if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = "link";
+                e.dataTransfer.setData("text/plain", t.thema);
+              }
+            }}
+            onDragEnd={() => {
+              gezogen = null;
+            }}
+          >
+            {t.thema}
+            {n > 0 && <span class="leise"> ×{n}</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function ZellEditor(p: { zelle: Zelle; pause: boolean; themen: Thema[]; schliessen: () => void }) {
   const z = p.zelle;
   const faecher = useTabelle("einstellungen", "Faecher") ?? [];
-  const wochenplan = useTabelle("planer", "Wochenplan") ?? [];
+  const [themaId, setThemaId] = useState(String(z.eintrag?.ThemaID ?? ""));
   const [text, setText] = useState(zumBearbeiten(z.text));
   const [fach, setFach] = useState(z.eintrag?.Fach ? String(z.eintrag.Fach) : "");
   const [entfaellt, setEntfaellt] = useState(z.entfaellt);
@@ -237,9 +328,10 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; sw: number; schliessen: (
   const speichern = async () => {
     // Grau aufheben, obwohl der Stundenplan grau ist → Fach festhalten, damit der Eintrag selbst entscheidet
     const fachNeu = fach || (!grau && z.markiert && z.fach ? z.fach : "");
-    const werte: Zeile = { Text: schuetzen(text.trim()), Fach: fachNeu || null, Entfaellt: entfaellt, Markiert: grau };
+    const werte: Zeile = { Text: schuetzen(text.trim()), Fach: fachNeu || null, Entfaellt: entfaellt, Markiert: grau, ThemaID: themaId || null };
     const unveraendert =
-      (werte.Text || "") === z.text && (fachNeu || "") === String(z.eintrag?.Fach ?? "") && entfaellt === z.entfaellt && grau === z.markiert;
+      (werte.Text || "") === z.text && (fachNeu || "") === String(z.eintrag?.Fach ?? "") && entfaellt === z.entfaellt && grau === z.markiert &&
+      themaId === String(z.eintrag?.ThemaID ?? "");
     if (unveraendert) return p.schliessen();
     setSpeichert(true);
     try {
@@ -267,16 +359,26 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; sw: number; schliessen: (
         placeholder={p.pause ? "z. B. Buddytreffen" : "Was ist geplant?"}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
       />
-      {!p.pause && themenFuer(wochenplan, p.sw, fach || z.fach).length > 0 && (
-        <div class="chips wahl klein" role="group" aria-label="Thema aus dem Wochenplan">
-          {themenFuer(wochenplan, p.sw, fach || z.fach).map((t) => (
-            <button key={t.teil} type="button" class="chip knopf-chip" title="Thema aus dem Wochenplan einsetzen"
-              onClick={() => { setText(text.trim() ? `${text.trim()}\n${t.thema}` : t.thema); ref.current?.focus(); }}>
-              + {t.thema}
-            </button>
-          ))}
-        </div>
-      )}
+      {!p.pause && p.themen.length > 0 && (() => {
+        const f = fach || z.fach;
+        const sortiert = [...p.themen.filter((t) => t.fach === f), ...p.themen.filter((t) => t.fach !== f)];
+        const gewaehlt = p.themen.find((t) => t.id === themaId) ?? null;
+        return (
+          <>
+            <div class="chips wahl klein" role="group" aria-label="Thema aus dem Wochenplan">
+              {sortiert.map((t) => (
+                <button key={t.id} type="button" aria-pressed={t.id === themaId}
+                  class={"chip knopf-chip" + (t.id === themaId ? " gewaehlt" : "") + (t.fach !== f ? " leise" : "")}
+                  title={t.id === themaId ? "Thema wieder lösen" : "Stunde mit diesem Thema verknüpfen"}
+                  onClick={() => setThemaId(t.id === themaId ? "" : t.id)}>
+                  {t.id === themaId ? "✓ " : ""}{t.thema}
+                </button>
+              ))}
+            </div>
+            {gewaehlt && <ThemaDetails t={gewaehlt} />}
+          </>
+        );
+      })()}
       {!p.pause && (
         <div class="zeile">
           <select value={fach} onChange={(e) => setFach((e.target as HTMLSelectElement).value)} title="Fach für diese Stunde ändern">
@@ -305,6 +407,20 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; sw: number; schliessen: (
         <LinkKnopf feld={ref} wert={text} setWert={setText} />
       </div>
       <span class="leise klein">Strg+Enter speichert · Esc bricht ab</span>
+    </div>
+  );
+}
+
+function ThemaDetails({ t }: { t: Thema }) {
+  const z = t.zeile;
+  const feld = (f: string) => (z[f] ? zumBearbeiten(String(z[f])) : "");
+  const aufgaben = ["Aufgabe1", "Aufgabe2", "Aufgabe3", "Aufgabe4", "Aufgabe5"].map(feld).filter(Boolean);
+  if (!feld("Einfuehrung") && !aufgaben.length && !feld("Notizen")) return null;
+  return (
+    <div class="thema-details klein">
+      {feld("Einfuehrung") && <p><strong>Einführung:</strong> <Txt t={feld("Einfuehrung")} /></p>}
+      {aufgaben.length > 0 && <ol>{aufgaben.map((a, i) => <li key={i}><Txt t={a} /></li>)}</ol>}
+      {feld("Notizen") && <p><strong>Notizen:</strong> <Txt t={feld("Notizen")} /></p>}
     </div>
   );
 }

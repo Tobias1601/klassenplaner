@@ -19,6 +19,8 @@ export class Arbeitsmappe {
   /** zuletzt bekannte Position jeder Zeile (Tabelle → ID → Index) */
   private positionen = new Map<string, Map<string, number>>();
   private sitzungSeit = 0;
+  /** Spalten, die sich nicht ergänzen ließen (nicht dauernd neu versuchen) */
+  private ohneErgaenzung = new Set<string>();
 
   constructor(
     private g: GraphClient,
@@ -84,16 +86,33 @@ export class Arbeitsmappe {
     const kopf = (kopfR.values[0] ?? []).map(String);
     const typen = this.typen(schema);
     const zeilen: TabellenInhalt["zeilen"] = [];
+    let anzahl = 0;
     for (let skip = 0; ; skip += SEITE) {
       const r = await this.wb<{ value: { index: number; values: unknown[][] }[] }>(
         `/tables/${name}/rows?$top=${SEITE}&$skip=${skip}`,
       );
+      anzahl += r.value.length;
       for (const z of r.value) {
         const werte = z.values[0] ?? [];
         if (werte.every((w) => w === "" || w === null)) continue;
         zeilen.push({ index: z.index, zeile: zeileAusExcel(kopf, werte, typen) });
       }
       if (r.value.length < SEITE) break;
+    }
+    // Spalten, die eine neuere App-Version braucht (z. B. „ThemaID“), hinten anfügen – vorhandene bleiben unberührt
+    for (const [n] of alleSpalten(schema)) {
+      if (kopf.includes(n) || this.ohneErgaenzung.has(`${schema.name}/${n}`)) continue;
+      try {
+        await this.wb(`/tables/${name}/columns/add`, {
+          method: "POST",
+          json: { index: null, values: [[n], ...Array.from({ length: anzahl }, () => [""])] },
+        });
+        kopf.push(n);
+        for (const z of zeilen) z.zeile[n] = null;
+      } catch {
+        // z. B. Tabelle gesperrt – dann fehlt die Spalte eben; Lesen klappt trotzdem, nicht bei jedem Lesen neu versuchen
+        this.ohneErgaenzung.add(`${schema.name}/${n}`);
+      }
     }
     const idSpalte = schema.spalten[0][0];
     this.positionen.set(schema.name, new Map(zeilen.map((z) => [String(z.zeile[idSpalte]), z.index])));

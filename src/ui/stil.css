@@ -559,3 +559,19 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
   .meldungen { left: 0.8rem; right: 0.8rem; }
   .meldung { max-width: none; }
 }
+
+/* Woche: Stunden | Planung, Themen einteilen */
+.woche-ansicht { align-self: flex-start; }
+.themen-leiste { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0; }
+.thema-chip { cursor: grab; user-select: none; -webkit-user-select: none; }
+.thema-chip:active { cursor: grabbing; }
+.thema-chip.offen { border-style: dashed; border-left-style: solid; }
+.stundenzelle.ablage { outline: 3px dashed var(--akzent); outline-offset: -3px; background: var(--akzent-weich); }
+.stundenzelle .thema-name { font-size: 0.85rem; font-weight: 600; color: var(--akzent); overflow-wrap: anywhere; }
+.chip.knopf-chip.gewaehlt { background: var(--akzent-weich); border-color: var(--akzent); color: var(--akzent); font-weight: 600; }
+.chip.knopf-chip.leise { color: var(--leise); }
+.thema-details { background: var(--grund); border-radius: 6px; padding: 0.4rem 0.6rem; }
+.thema-details p { margin: 0.2rem 0; }
+.thema-details ol { margin: 0.2rem 0; padding-left: 1.2rem; }
+.wp-eingeteilt { margin: 0.1rem 0 0.3rem; color: var(--akzent); }
+.wp-eingeteilt.leise { color: var(--leise); }
