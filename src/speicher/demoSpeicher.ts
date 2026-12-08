@@ -69,6 +69,34 @@ function wochenOrdner(): Record<string, DateiEintrag[]> {
   return o;
 }
 
+/** erfundenes Wochen-Sheet (Blatt „Planung“ wie früher in Google Sheets) */
+function demoWochenSheet(): Blatt {
+  return {
+    name: "Planung",
+    werte: [
+      ["Wochenplan", "KW 50 / SW 13"],
+      ["L1 Deutsch"],
+      ["Thema 1:", "Wortarten"],
+      ["Einführung:", ""],
+      ["Aufgabe 1:", "Sprachbuch S. 21"],
+      ["Aufgabe 2:", "Sprachbuch S. 22"],
+      ["Thema 2:", "Personenbeschreibung"],
+      ["Aufgabe 1:", "gemeinsame Wiederholung"],
+      ["Zusatz"],
+      ["Lernwörter", "die Jacke,\nteilen,\ndas Tor,"],
+      ["Sätze", "die Jacke: Der Knopf der Jacke ist ab.\nteilen: Wir teilen den Kuchen.\ndas Tor: Das Tor ist grün."],
+      ["How to", "Montag: gemeinsam schreiben"],
+      ["Mathematik"],
+      ["Thema 1:", "Mal 10 und mal 100"],
+      ["Einführung:", "mit Material und Stellenwerttafel"],
+      ["Aufgabe 1:", "Arbeitsheft S. 69 Nr. 2"],
+      ["Zusatz"],
+      ["Aufgabe 1:", "Arbeitsheft S. 69 Nr. 3"],
+      ["Hausübung", "Aufgabenheft S. 27"],
+    ],
+  };
+}
+
 export class DemoSpeicher implements Speicher {
   readonly art = "demo" as const;
   bearbeiter = "LA";
@@ -209,6 +237,7 @@ export class DemoSpeicher implements Speicher {
     await new Promise((r) => setTimeout(r, 300));
     if (/lernbegleitung/i.test(datei.name)) return altLernbegleitung();
     if (/bersicht/i.test(datei.name)) return altUebersicht();
+    if (/^SW \d+ _ KW \d+\.xlsx$/.test(datei.name)) return [demoWochenSheet()];
     throw new Error(`Demo: „${datei.name}“ ist keine alte Mappe. Wähle „ALT_1_Übersicht.xlsx“ oder „ALT_2_Lernbegleitung.xlsx“.`);
   }
 

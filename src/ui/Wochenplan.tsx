@@ -8,7 +8,11 @@ import type { Zeile } from "../daten/schema";
 import { aendern, aktuell, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../daten/store";
 import { kurz, WOCHENTAGE, wochentag } from "../daten/datum";
 import { lernwoerterLesen, lernwoerterText } from "../daten/lernwoerter";
-import { melden } from "../zustand";
+import { wochenSheetLesen } from "../daten/wochenSheet";
+import type { DateiEintrag } from "../speicher/speicher";
+import { melden, speicher } from "../zustand";
+import { periodeVon } from "./planerLogik";
+import { wochenordnerWurzel, wochenSheetFinden } from "./Wochenordner";
 import { fachFarbe } from "./farben";
 import { useAutoHoehe, useFaecher } from "./gemeinsam";
 
@@ -78,6 +82,7 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
             Themen aus SW {sw - 1} übernehmen
           </button>
         )}
+        <AusSheet sw={sw} />
         {weitere.length > 0 && (
           <select class="klein" value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) setExtra([...extra, v]); }} aria-label="Fach hinzufügen">
             <option value="">+ Fach</option>
@@ -326,5 +331,79 @@ function LwNeu({ sw, nr, anzeigeNr }: { sw: number; nr: number; anzeigeNr: numbe
       <Feld wert="" platz="neues Wort" fett onSet={setWort} live />
       <Feld wert="" platz="Satz" onSet={setSatz} live />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- Übernahme aus dem alten Wochen-Sheet
+
+/** „aus SW 13 _ KW 50.xlsx übernehmen“ – liest das Blatt „Planung“ im Wochenordner, ergänzt nur leere Felder. */
+function AusSheet({ sw }: { sw: number }) {
+  const listen = useTabelle("einstellungen", "Listen");
+  const perioden = useTabelle("einstellungen", "Perioden");
+  const faecher = useFaecher();
+  const wurzel = listen ? wochenordnerWurzel(listen) : null;
+  const [datei, setDatei] = useState<DateiEintrag | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+
+  useEffect(() => {
+    setDatei(null);
+    const s = speicher.value;
+    if (!s || !wurzel || !perioden) return;
+    let vorbei = false;
+    wochenSheetFinden(s, wurzel, sw, periodeVon(sw, perioden))
+      .then((d) => !vorbei && setDatei(d))
+      .catch(() => undefined);
+    return () => {
+      vorbei = true;
+    };
+  }, [sw, wurzel?.id, !!perioden]);
+
+  if (!datei) return null;
+
+  const uebernehmen = async () => {
+    const s = speicher.value;
+    if (!s) return;
+    setLaeuft(true);
+    try {
+      const blatt = (await s.blaetterLesen(datei)).find((b) => b.name.trim().toLowerCase() === "planung");
+      if (!blatt) throw new Error(`In „${datei.name}“ gibt es kein Blatt „Planung“.`);
+      const sheet = wochenSheetLesen(blatt.werte, [...faecher.entries()].map(([k, z]) => ({ kuerzel: k, name: String(z.Name ?? k) })));
+      const plan = aktuell("planer", "Wochenplan");
+      const aenderungen: { alt: Zeile; werte: Zeile }[] = [];
+      const neue: Zeile[] = [];
+      let felder = 0;
+      for (const t of sheet.teile) {
+        const alt = finde(plan, sw, t.fach, t.teil);
+        const fehlend = Object.entries(t.felder).filter(([f, w]) => w && !alt?.[f]);
+        if (!fehlend.length) continue;
+        felder += fehlend.length;
+        const werte = Object.fromEntries(fehlend.map(([f, w]) => [f, schuetzen(w)]));
+        if (alt) aenderungen.push({ alt, werte });
+        else neue.push({ SW: sw, Fach: t.fach, Teil: t.teil, ...Object.fromEntries(FELDER.map((f) => [f, null])), ...werte });
+      }
+      const lwDa = lernwoerterDerWoche(aktuell("planer", "Lernwoerter"), sw).length > 0;
+      const lw = lwDa ? [] : sheet.lernwoerter;
+      if (!felder && !lw.length) {
+        melden("info", `Alles aus „${datei.name}“ steht schon in der App.`);
+        return;
+      }
+      const was = [felder && `${felder} Felder (Themen, Einführung, Aufgaben …)`, lw.length && `${lw.length} Lernwörter`].filter(Boolean).join(" und ");
+      if (!window.confirm(`${was} aus „${datei.name}“ übernehmen?\n\nWas in der App schon steht, bleibt unverändert – nur leere Felder werden ergänzt. Die Datei selbst wird nicht verändert.`)) return;
+      for (const a of aenderungen) await aendern("planer", "Wochenplan", a.alt, a.werte, true);
+      if (neue.length) await neu("planer", "Wochenplan", neue, true);
+      if (lw.length) await neu("planer", "Lernwoerter", lw.map((x, i) => ({ SW: sw, Nr: i + 1, Wort: schuetzen(x.wort) || null, Satz: schuetzen(x.satz) || null })), true);
+      melden("ok", `Aus „${datei.name}“ übernommen: ${was}.`);
+    } catch (e) {
+      melden("fehler", `Übernehmen: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setLaeuft(false);
+    }
+  };
+
+  return (
+    <button type="button" class="knopf klein-knopf" disabled={laeuft} onClick={() => void uebernehmen()}
+      title="Themen, Aufgaben, HÜ und Lernwörter aus dem früheren Wochen-Sheet im Wochenordner übernehmen – nur leere Felder">
+      {laeuft ? "liest …" : `aus „${datei.name}“ übernehmen`}
+    </button>
   );
 }

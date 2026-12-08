@@ -33,6 +33,27 @@ async function wocheFinden(s: Speicher, wurzel: Ort, sw: number, periode: number
   return null;
 }
 
+/** gewählter Schulwochen-Ordner aus der Liste „Wochenordner“ */
+export function wochenordnerWurzel(listen: { Liste?: unknown; Wert?: unknown }[]): Ort | null {
+  const g = listen.find((l) => l.Liste === WOCHENORDNER_LISTE);
+  if (!g) return null;
+  const [driveId, id, name] = String(g.Wert).split("\t");
+  return { driveId, id, name };
+}
+
+/** „SW n _ KW m.xlsx“ im Ordner der Woche (das frühere Wochen-Sheet) */
+export async function wochenSheetFinden(s: Speicher, wurzel: Ort, sw: number, periode: number | null): Promise<DateiEintrag | null> {
+  const schl = `${wurzel.id}|${sw}`;
+  let o = CACHE.get(schl);
+  if (o === undefined) {
+    o = await wocheFinden(s, wurzel, sw, periode);
+    CACHE.set(schl, o);
+  }
+  if (!o) return null;
+  const dateien = (await s.dateienIn({ driveId: o.driveId, id: o.id, name: o.name })).filter((e) => !e.ordner && /\.xlsx$/i.test(e.name));
+  return dateien.find((e) => istSW(e.name, sw)) ?? dateien[0] ?? null;
+}
+
 export function Wochenordner({ sw, kw, periode }: { sw: number; kw: number; periode: number | null }) {
   const listen = useTabelle("einstellungen", "Listen");
   const gemerkt = (listen ?? []).find((l) => l.Liste === WOCHENORDNER_LISTE);
