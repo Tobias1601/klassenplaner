@@ -200,6 +200,10 @@ export class DemoSpeicher implements Speicher {
     this.liste(d, t).splice(this.index(d, t, alt), 1);
   }
 
+  async dateiOrt(): Promise<string | null> {
+    return null; // Demo: Standardpfad anzeigen
+  }
+
   async dateiLink(): Promise<string | null> {
     return null;
   }

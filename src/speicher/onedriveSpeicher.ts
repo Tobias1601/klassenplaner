@@ -83,7 +83,10 @@ export class OneDriveSpeicher implements Speicher {
    */
   private async appDatei(d: OneDrive, pfad: string): Promise<DriveItem | null> {
     const direkt = await d.element(pfad);
-    if (direkt) return direkt;
+    if (direkt) {
+      this.orte.set(pfad, pfad);
+      return direkt;
+    }
     const teile = pfad.split("/");
     const name = teile.pop()!;
     const eltern = teile.join("/");
@@ -94,11 +97,25 @@ export class OneDriveSpeicher implements Speicher {
       if (e instanceof GraphFehler && e.status === 404) return null;
       throw e;
     }
-    const treffer = (
-      await Promise.all(kinder.filter((k) => k.folder).map((o) => d.element([eltern, o.name, name].filter(Boolean).join("/"))))
-    ).filter((x): x is DriveItem => !!x);
+    const ordner = kinder.filter((k) => k.folder).map((o) => [eltern, o.name, name].filter(Boolean).join("/"));
+    const gefunden = await Promise.all(ordner.map((p) => d.element(p)));
+    const treffer = ordner.flatMap((p, i) => (gefunden[i] ? [{ pfad: p, item: gefunden[i]! }] : []));
     if (treffer.length > 1) throw new Error(`„${name}“ liegt in mehreren Unterordnern. Bitte nur eine davon behalten (die andere umbenennen, z. B. „ALT_${name}“).`);
-    return treffer[0] ?? null;
+    if (!treffer.length) return null;
+    this.orte.set(pfad, treffer[0].pfad);
+    return treffer[0].item;
+  }
+
+  /** gefundener Ort je Standardpfad (z. B. „1_Übersicht.xlsx“ → „files/1_Übersicht.xlsx“) */
+  private orte = new Map<string, string>();
+
+  async dateiOrt(schluessel: DateiSchluessel): Promise<string | null> {
+    const pfad = this.rel(datei(schluessel).pfad);
+    if (!this.orte.has(pfad)) {
+      const d = await this.ordner();
+      if (!d || !(await this.appDatei(d, pfad))) return null;
+    }
+    return this.orte.get(pfad) ?? null;
   }
 
   private async mappe(schluessel: DateiSchluessel): Promise<Arbeitsmappe> {

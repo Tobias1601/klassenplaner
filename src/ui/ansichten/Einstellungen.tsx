@@ -267,6 +267,7 @@ function Stundenplan() {
 /** Links zu den Excel-Dateien (z. B. Namensliste, Zeugnis-Bausteine, Fächer pflegen). */
 function Dateien() {
   const [links, setLinks] = useState<Record<string, string | null>>({});
+  const [orte, setOrte] = useState<Record<string, string | null>>({});
   const s = speicher.value;
   // pro Datei ein Eintrag; mehrere Bereiche teilen sich eine Datei
   const dateien = dateiPfade().map((pfad) => ({ pfad, schluessel: DATEIEN.filter((d) => d.pfad === pfad).map((d) => d.schluessel) }));
@@ -274,6 +275,9 @@ function Dateien() {
     if (!s) return;
     void Promise.all(dateien.map(async (d) => [d.pfad, await s.dateiLink(d.schluessel[0]).catch(() => null)] as const)).then((l) =>
       setLinks(Object.fromEntries(l)),
+    );
+    void Promise.all(dateien.map(async (d) => [d.pfad, await s.dateiOrt(d.schluessel[0]).catch(() => null)] as const)).then((o) =>
+      setOrte(Object.fromEntries(o)),
     );
   }, [s]);
 
@@ -298,7 +302,10 @@ function Dateien() {
       <ul class="einfach">
         {dateien.map((d) => {
           const o = gewaehlterOrdner();
-          const name = o ? `${o.name}/${mitJahr(d.pfad, "")}` : `${KONFIG.wurzelOrdner}/${mitJahr(d.pfad, KONFIG.schuljahr)}`;
+          const ort = orte[d.pfad];
+          const name = o ? `${o.name}/${ort ?? mitJahr(d.pfad, "")}` : `${KONFIG.wurzelOrdner}/${ort ?? mitJahr(d.pfad, KONFIG.schuljahr)}`;
+          // die Namensliste soll nie in einem Unterordner liegen, den z. B. ein Chat sehen darf
+          const warnung = d.schluessel.includes("namensliste") && ort != null && ort.includes("/") && ort !== mitJahr(d.pfad, o ? "" : KONFIG.schuljahr);
           return (
             <li key={d.pfad}>
               {links[d.pfad] ? (
@@ -307,6 +314,12 @@ function Dateien() {
                 <span>{name}</span>
               )}{" "}
               <button class="knopf klein-knopf" onClick={() => void (d.schluessel.includes("namensliste") ? window.location.reload() : neuLaden(d.schluessel))}>neu laden</button>
+              {warnung && (
+                <p class="hinweis klein">
+                  Die Namensliste liegt in einem Unterordner. Leg sie besser direkt in „{o?.name ?? KONFIG.wurzelOrdner}“ – dann sieht sie niemand,
+                  dem du nur den Unterordner freigibst (z. B. ein Chat).
+                </p>
+              )}
             </li>
           );
         })}

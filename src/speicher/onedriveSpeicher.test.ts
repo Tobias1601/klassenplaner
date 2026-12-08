@@ -52,4 +52,11 @@ describe("App-Dateien in Unterordnern", () => {
       .catch((e: Error) => ({ fehlend: [e.message] }));
     expect(r.fehlend.join(" ")).toMatch(/mehreren Unterordnern/);
   });
+
+  it("nennt den echten Ort der Dateien", async () => {
+    const s = speicher(["Namensliste.xlsx", "files/1_Übersicht.xlsx", "files/2_Lernbegleitung.xlsx"]);
+    expect(await s.dateiOrt("planer")).toBe("files/1_Übersicht.xlsx");
+    expect(await s.dateiOrt("leistungen")).toBe("files/2_Lernbegleitung.xlsx");
+    expect(await s.dateiOrt("namensliste")).toBe("Namensliste.xlsx");
+  });
 });

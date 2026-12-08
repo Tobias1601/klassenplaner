@@ -36,6 +36,8 @@ export interface Speicher {
   aendern(datei: DateiSchluessel, tabelle: string, alt: Zeile, neu: Zeile, von?: string): Promise<Zeile>;
   /** Löscht eine Zeile; wirft KonfliktFehler, wenn sie inzwischen geändert wurde. */
   loeschen(datei: DateiSchluessel, tabelle: string, alt: Zeile): Promise<void>;
+  /** Wo die Datei tatsächlich liegt (relativ zum Datenordner, z. B. „files/1_Übersicht.xlsx“) oder null */
+  dateiOrt(datei: DateiSchluessel): Promise<string | null>;
   /** Link zum Öffnen der Datei in Excel (Browser) oder null */
   dateiLink(datei: DateiSchluessel): Promise<string | null>;
   /** Inhalt eines Ordners (Ordner zuerst, dann nach Name). */
