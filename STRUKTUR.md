@@ -8,6 +8,7 @@ Teil 3 die Abläufe in der App. Erfundene Beispieldateien dazu liegen in `refere
 Getroffene Entscheidungen (07.12.2026):
 - Leistungsdaten im **langen Format** (eine Zeile pro Kind × Prüfung × Kriterium).
 - Dateiaufbau wie bisher in Google Sheets: pro Schuljahr `1_Übersicht.xlsx` und `2_Lernbegleitung.xlsx`, dazu getrennt `Namensliste.xlsx` (nur dort stehen Namen).
+- Die App-Dateien dürfen auch eine Ebene tiefer in einem Unterordner des Datenordners liegen (z. B. `Chat/1_Übersicht.xlsx`), damit ein Chat nur diesen Unterordner sieht. Die `Namensliste.xlsx` gehört nie dorthin.
 - Aus der bisherigen Kinderliste werden **nur** Kürzel, Kurzname, Vorname, Nachname, Homeroom übernommen,
   dazu der Geburtstag als **Tag und Monat** (ohne Jahr), ausschließlich in `Namensliste.xlsx`.
   Sozialversicherungsnummer, Adresse, Telefon, Religion, Staatsbürgerschaft entfallen.

@@ -77,12 +77,36 @@ export class OneDriveSpeicher implements Speicher {
     return mitJahr(pfad, this.jahr);
   }
 
+  /**
+   * App-Datei finden: zuerst am festen Ort, sonst eine Ebene tiefer in einem Unterordner
+   * (z. B. „1_ongoing › Chat › 1_Übersicht.xlsx“, damit ein Chat nur diesen Unterordner sieht).
+   */
+  private async appDatei(d: OneDrive, pfad: string): Promise<DriveItem | null> {
+    const direkt = await d.element(pfad);
+    if (direkt) return direkt;
+    const teile = pfad.split("/");
+    const name = teile.pop()!;
+    const eltern = teile.join("/");
+    let kinder: DriveItem[];
+    try {
+      kinder = (await this.g.json<{ value: DriveItem[] }>(d.adresse(eltern) + "/children?$top=200")).value;
+    } catch (e) {
+      if (e instanceof GraphFehler && e.status === 404) return null;
+      throw e;
+    }
+    const treffer = (
+      await Promise.all(kinder.filter((k) => k.folder).map((o) => d.element([eltern, o.name, name].filter(Boolean).join("/"))))
+    ).filter((x): x is DriveItem => !!x);
+    if (treffer.length > 1) throw new Error(`„${name}“ liegt in mehreren Unterordnern. Bitte nur eine davon behalten (die andere umbenennen, z. B. „ALT_${name}“).`);
+    return treffer[0] ?? null;
+  }
+
   private async mappe(schluessel: DateiSchluessel): Promise<Arbeitsmappe> {
     const pfad = this.rel(datei(schluessel).pfad);
     let m = this.mappen.get(pfad);
     if (!m) {
       const d = await this.sicher();
-      const item = await d.element(pfad);
+      const item = await this.appDatei(d, pfad);
       if (!item) throw new Error(`Datei fehlt: ${pfad}. Bitte „Einrichten“ ausführen.`);
       m = new Arbeitsmappe(this.g, d.elementAdresse(item.id));
       this.mappen.set(pfad, m);
@@ -94,7 +118,8 @@ export class OneDriveSpeicher implements Speicher {
     const pfade = [...ORDNER, ...dateiPfade()].map((p) => this.rel(p));
     const d = await this.ordner();
     if (!d) return { fehlend: ["(Ordner selbst)", ...pfade] };
-    const da = await Promise.all(pfade.map((p) => d.element(p)));
+    const dateien = dateiPfade().map((p) => this.rel(p));
+    const da = await Promise.all(pfade.map((p) => (dateien.includes(p) ? this.appDatei(d, p) : d.element(p))));
     const fehlend = pfade.filter((_, i) => !da[i]);
     // Datei gleichen Namens ohne App-Tabellen = alte eigene Mappe (z. B. kopiertes Google Sheet) → nie anfassen
     for (const roh of dateiPfade()) {
@@ -127,7 +152,7 @@ export class OneDriveSpeicher implements Speicher {
     for (const roh of dateiPfade()) {
       const pfad = this.rel(roh);
       const tabellen = DATEIEN.filter((x) => x.pfad === roh).flatMap((x) => x.tabellen.map((tab) => ({ schl: x.schluessel, tab })));
-      const vorhanden = await d.element(pfad);
+      const vorhanden = await this.appDatei(d, pfad);
       const item = vorhanden ?? (fortschritt(`${pfad} anlegen …`), await d.hochladen(pfad, vorlage, { nurNeu: true }));
       const m = new Arbeitsmappe(this.g, d.elementAdresse(item.id));
       try {
@@ -215,7 +240,7 @@ export class OneDriveSpeicher implements Speicher {
 
   async dateiLink(schluessel: DateiSchluessel): Promise<string | null> {
     const d = await this.ordner();
-    const item = d ? await d.element(this.rel(datei(schluessel).pfad)) : null;
+    const item = d ? await this.appDatei(d, this.rel(datei(schluessel).pfad)) : null;
     return item?.webUrl ?? null;
   }
 
