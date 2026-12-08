@@ -8,7 +8,7 @@ import { blattZusatz } from "../../daten/links";
 import { adressenSammeln, namenPruefen, type Aenderung, type Tabelle, type Unklar } from "../../daten/namensCheck";
 import { mitWochentag } from "../../daten/datum";
 import { DATEIEN, type Zeile } from "../../daten/schema";
-import { aendern, alsEinSchritt, laden, loeschen } from "../../daten/store";
+import { aendern, alsEinSchritt, laden, loeschen, ohneFehlerMeldung } from "../../daten/store";
 import { klarnamen, melden, namensliste, speicher } from "../../zustand";
 
 const TABELLE: Record<string, string> = {
@@ -128,20 +128,31 @@ export function NamensCheck() {
     const liste = alleAenderungen();
     setLaeuft(true);
     let n = 0;
+    let fehler = 0;
     try {
-      await alsEinSchritt("Namens-Check", async () => {
-        for (const a of liste) {
-          setStatus(`Speichere … ${++n} von ${liste.length}`);
-          if (a.neu === null) await loeschen(a.datei, a.tabelle, a.zeile, true);
-          else await aendern(a.datei, a.tabelle, a.zeile, a.neu, true);
-        }
-      });
-      melden("ok", `${liste.length} Einträge geschützt.`);
-      setErg(null);
-    } catch {
-      melden("fehler", `Nach ${n - 1} von ${liste.length} Einträgen abgebrochen. Bereits Geändertes bleibt – einfach nochmal prüfen.`);
-      setErg(null);
+      await alsEinSchritt("Namens-Check", () =>
+        ohneFehlerMeldung(async () => {
+          for (const a of liste) {
+            setStatus(`Speichere … ${++n} von ${liste.length}`);
+            try {
+              if (a.neu === null) await loeschen(a.datei, a.tabelle, a.zeile, true);
+              else await aendern(a.datei, a.tabelle, a.zeile, a.neu, true);
+            } catch {
+              // z. B. inzwischen geändert – überspringen, beim nächsten Prüfen taucht die Stelle wieder auf
+              fehler++;
+            }
+          }
+        }),
+      );
+      if (!fehler) melden("ok", `${liste.length} Einträge geschützt.`);
+      else
+        melden(
+          "info",
+          `${liste.length - fehler} von ${liste.length} Einträgen geschützt. ${fehler} ${fehler === 1 ? "ging" : "gingen"} nicht (inzwischen geändert) – bitte nochmal „Prüfen“.`,
+          10000,
+        );
     } finally {
+      setErg(null);
       setStatus("");
       setLaeuft(false);
     }

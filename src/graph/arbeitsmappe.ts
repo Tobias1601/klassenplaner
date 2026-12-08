@@ -115,10 +115,16 @@ export class Arbeitsmappe {
       }
     }
     const idSpalte = schema.spalten[0][0];
-    // Zeilen ohne ID (z. B. direkt in Excel oder von einem Chat eingetragen) bekommen eine – sonst ließen sie sich nicht ändern
+    // Zeilen ohne ID (z. B. direkt in Excel oder von einem Chat eingetragen) oder mit doppelter ID (in Excel kopierte Zeile)
+    // bekommen eine eigene – sonst ließen sie sich nicht sicher ändern
     if (idSpalte === "ID" && kopf.includes("ID")) {
+      const gesehen = new Set<string>();
       for (const z of zeilen) {
-        if (z.zeile.ID != null && String(z.zeile.ID).trim() !== "") continue;
+        const id = z.zeile.ID == null ? "" : String(z.zeile.ID).trim();
+        if (id && !gesehen.has(id)) {
+          gesehen.add(id);
+          continue;
+        }
         const mitId = { ...z.zeile, ID: neueId() };
         try {
           await this.wb(`/tables/${name}/rows/itemAt(index=${z.index})`, {
@@ -173,14 +179,17 @@ export class Arbeitsmappe {
 
   /** Sucht die Zeile mit der ID und prüft den Stand (GeaendertAm). */
   private async finden(schema: TabellenSchema, id: string, erwartetGeaendertAm: string | null) {
+    const stand = (z: { zeile: Zeile }) => (z.zeile.GeaendertAm ?? null) === erwartetGeaendertAm;
     const schnell = await this.schnellFinden(schema, id);
-    const { kopf, zeilen } = schnell ? { kopf: schnell.kopf, zeilen: [schnell.treffer] } : await this.lesen(schema);
+    if (schnell && stand(schnell.treffer)) return { kopf: schnell.kopf, treffer: schnell.treffer };
+    // sonst ganz lesen – es kann mehrere Zeilen mit derselben Kennung geben (z. B. in Excel kopierte Zeilen,
+    // gleich gekürzte Fächer aus dem Import); dann die mit dem erwarteten Stand nehmen
+    const { kopf, zeilen } = await this.lesen(schema);
     const idSpalte = schema.spalten[0][0];
-    const treffer = zeilen.find((z) => z.zeile[idSpalte] === id);
-    if (!treffer) throw new KonfliktFehler("Dieser Eintrag wurde inzwischen gelöscht.");
-    if ((treffer.zeile.GeaendertAm ?? null) !== erwartetGeaendertAm) {
-      throw new KonfliktFehler("Dieser Eintrag wurde inzwischen von jemand anderem geändert.", treffer.zeile);
-    }
+    const alle = zeilen.filter((z) => z.zeile[idSpalte] === id);
+    if (!alle.length) throw new KonfliktFehler("Dieser Eintrag wurde inzwischen gelöscht.");
+    const treffer = alle.find(stand);
+    if (!treffer) throw new KonfliktFehler("Dieser Eintrag wurde inzwischen von jemand anderem geändert.", alle[0].zeile);
     return { kopf, treffer };
   }
 

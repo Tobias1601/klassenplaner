@@ -58,7 +58,23 @@ export function zwischenspeicherLeeren(): void {
 const idSpalte = (d: DateiSchluessel, t: string) => tabelle(d, t).spalten[0][0];
 
 /** Fehler anzeigen; bei Konflikt Tabelle neu laden, damit der aktuelle Stand sichtbar wird. */
+let leise = 0;
+
+/** Fehler nicht einzeln melden (z. B. bei vielen Änderungen auf einmal – der Aufrufer fasst zusammen). */
+export async function ohneFehlerMeldung<T>(fn: () => Promise<T>): Promise<T> {
+  leise++;
+  try {
+    return await fn();
+  } finally {
+    leise--;
+  }
+}
+
 function fehler(d: DateiSchluessel, t: string, e: unknown): never {
+  if (leise) {
+    if (e instanceof KonfliktFehler) void laden(d, t);
+    throw e;
+  }
   if (e instanceof KonfliktFehler) {
     melden("fehler", e.message + " Der aktuelle Stand wurde neu geladen – bitte prüfen und erneut speichern.");
     void laden(d, t);
