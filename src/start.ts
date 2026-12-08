@@ -3,6 +3,7 @@ import { anmeldungVorbereiten, zugriffstoken } from "./auth/anmeldung";
 import { Namensliste } from "./datenschutz/namensliste";
 import { GraphClient } from "./graph/client";
 import { KONFIG } from "./konfig";
+import { gewaehlterOrdner } from "./speicher/datenordner";
 import { OneDriveSpeicher } from "./speicher/onedriveSpeicher";
 import type { Speicher } from "./speicher/speicher";
 import { fehlendeDateien, fehlerText, kontoName, namensliste, phase, speicher } from "./zustand";
@@ -25,7 +26,9 @@ export async function starten(): Promise<void> {
     }
     kontoName.value = konto.name || konto.username;
     const g = new GraphClient(zugriffstoken);
-    await verbinden(new OneDriveSpeicher(g, KONFIG.wurzelOrdner, KONFIG.schuljahr, konto.username));
+    // selbst gewählter Ordner (z. B. „1_ongoing“): Dateien direkt darin; sonst „P4D-Planer/2026-27/…“
+    const o = gewaehlterOrdner();
+    await verbinden(new OneDriveSpeicher(g, o?.name ?? KONFIG.wurzelOrdner, o ? "" : KONFIG.schuljahr, konto.username, o));
   } catch (e) {
     fehlerAnzeigen(e);
   }

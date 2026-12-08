@@ -1,10 +1,11 @@
 import { Arbeitsmappe } from "../graph/arbeitsmappe";
-import { GraphClient, KonfliktFehler } from "../graph/client";
+import { GraphClient, GraphFehler, KonfliktFehler } from "../graph/client";
 import { LEERE_MAPPE_BASE64 } from "../graph/leereMappe";
-import { base64ZuBytes, OneDrive, wurzelAnlegen, wurzelFinden, type DriveItem, type Wurzel } from "../graph/onedrive";
+import { base64ZuBytes, hochladenAn, kodiert, OneDrive, wurzelAnlegen, wurzelFinden, type DriveItem, type Wurzel } from "../graph/onedrive";
 import { DATEIEN, ORDNER, datei, dateiPfade, mitJahr, tabelle, type DateiSchluessel, type Zeile } from "../daten/schema";
 import type { Blatt } from "../import/blatt";
 import { xlsxLesen } from "../import/xlsxLesen";
+import type { Datenordner } from "./datenordner";
 import { mitMeta, sortiert, type DateiEintrag, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
 
 function eintrag(x: DriveItem): DateiEintrag | null {
@@ -42,6 +43,8 @@ export class OneDriveSpeicher implements Speicher {
     private wurzelName: string,
     private jahr: string,
     public bearbeiter: string,
+    /** selbst gewählter Ordner – sonst wird „wurzelName“ oben im OneDrive bzw. unter „Freigegeben“ gesucht */
+    private gewaehlt: Datenordner | null = null,
   ) {}
 
   /** Liegt der Ordner im eigenen OneDrive (true) oder ist er geteilt (false)? null = noch nicht gefunden. */
@@ -51,7 +54,15 @@ export class OneDriveSpeicher implements Speicher {
 
   private async ordner(): Promise<OneDrive | null> {
     if (this.drive) return this.drive;
-    this.wurzel = await wurzelFinden(this.g, this.wurzelName);
+    if (this.gewaehlt) {
+      this.wurzel = { ort: { driveId: this.gewaehlt.driveId, itemId: this.gewaehlt.id }, eigen: true };
+      try {
+        await this.g.json(`/drives/${this.gewaehlt.driveId}/items/${this.gewaehlt.id}`);
+      } catch (e) {
+        if (e instanceof GraphFehler && (e.status === 404 || e.status === 403)) return null;
+        throw e;
+      }
+    } else this.wurzel = await wurzelFinden(this.g, this.wurzelName);
     if (this.wurzel) this.drive = new OneDrive(this.g, this.wurzel.ort);
     return this.drive;
   }
@@ -84,12 +95,26 @@ export class OneDriveSpeicher implements Speicher {
     const d = await this.ordner();
     if (!d) return { fehlend: ["(Ordner selbst)", ...pfade] };
     const da = await Promise.all(pfade.map((p) => d.element(p)));
-    return { fehlend: pfade.filter((_, i) => !da[i]) };
+    const fehlend = pfade.filter((_, i) => !da[i]);
+    // Datei gleichen Namens ohne App-Tabellen = alte eigene Mappe (z. B. kopiertes Google Sheet) → nie anfassen
+    for (const roh of dateiPfade()) {
+      const pfad = this.rel(roh);
+      const item = da[pfade.indexOf(pfad)];
+      if (!item) continue;
+      const tabellen = DATEIEN.filter((x) => x.pfad === roh).flatMap((x) => x.tabellen.map((t) => t.name));
+      const m = new Arbeitsmappe(this.g, d.elementAdresse(item.id));
+      // Google-Exporte lehnt die Excel-Schnittstelle teils ab – dann ist es sicher keine Datei der App
+      const namen = new Set(await m.tabellenNamen().catch(() => [] as string[]));
+      await m.schliessen();
+      if (!tabellen.some((t) => namen.has(t))) fehlend.push(`${pfad} – das ist eine alte Mappe, keine Datei der App: bitte umbenennen (z. B. „ALT_${pfad.split("/").pop()}“)`);
+    }
+    return { fehlend };
   }
 
   /** Legt fehlende Ordner und Dateien an. Vorhandenes wird nie überschrieben. */
   async einrichten(fortschritt: (schritt: string) => void): Promise<void> {
     let d = await this.ordner();
+    if (!d && this.gewaehlt) throw new Error(`Der gewählte Ordner „${this.wurzelName}“ ist nicht erreichbar. Bitte einen anderen Ordner wählen.`);
     if (!d) {
       fortschritt(`Ordner „${this.wurzelName}“ in deinem OneDrive anlegen …`);
       this.wurzel = await wurzelAnlegen(this.g, this.wurzelName);
@@ -140,7 +165,20 @@ export class OneDriveSpeicher implements Speicher {
 
   async lesen(schluessel: DateiSchluessel, name: string): Promise<Zeile[]> {
     const m = await this.mappe(schluessel);
-    const inhalt = await m.lesen(tabelle(schluessel, name));
+    let inhalt;
+    try {
+      inhalt = await m.lesen(tabelle(schluessel, name));
+    } catch (e) {
+      // Tabelle, die eine neuere App-Version braucht (z. B. „Wochenplan“), fehlt noch → leer anlegen
+      if (!(e instanceof GraphFehler && e.status === 404)) throw e;
+      // nur in Dateien der App ergänzen – nie in einer fremden/alten Mappe
+      const eigene = DATEIEN.filter((x) => x.pfad === datei(schluessel).pfad).flatMap((x) => x.tabellen.map((t) => t.name));
+      if (!(await m.tabellenNamen()).some((t) => eigene.includes(t))) {
+        throw new Error(`„${this.rel(datei(schluessel).pfad)}“ ist keine Datei der App (vielleicht eine alte Mappe) und bleibt unverändert.`);
+      }
+      await m.tabelleAnlegen(tabelle(schluessel, name), []);
+      inhalt = await m.lesen(tabelle(schluessel, name));
+    }
     this.koepfe.set(`${schluessel}/${name}`, inhalt.kopf);
     return inhalt.zeilen.map((z) => z.zeile);
   }
@@ -215,6 +253,29 @@ export class OneDriveSpeicher implements Speicher {
     const item = await d.hochladenNeu(rel + "/" + name, datei, fortschritt);
     const e = eintrag(item.parentReference?.driveId ? item : { ...item, parentReference: { driveId: d.wurzel.driveId } });
     if (!e) throw new Error("Hochgeladen, aber ohne Link.");
+    return e;
+  }
+
+  async dateiHochladenIn(o: { driveId: string; id: string }, datei: File, name: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag> {
+    const item = await hochladenAn(this.g, `/drives/${o.driveId}/items/${o.id}:/${kodiert(name)}:`, datei, fortschritt);
+    const e = eintrag(item.parentReference?.driveId ? item : { ...item, parentReference: { driveId: o.driveId } });
+    if (!e) throw new Error("Hochgeladen, aber ohne Link.");
+    return e;
+  }
+
+  async ordnerAnlegenIn(o: { driveId: string; id: string }, name: string): Promise<DateiEintrag> {
+    let item: DriveItem;
+    try {
+      item = await this.g.json<DriveItem>(`/drives/${o.driveId}/items/${o.id}/children`, {
+        method: "POST",
+        json: { name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" },
+      });
+    } catch (e) {
+      if (!(e instanceof GraphFehler && e.status === 409)) throw e;
+      item = await this.g.json<DriveItem>(`/drives/${o.driveId}/items/${o.id}:/${kodiert(name)}`);
+    }
+    const e = eintrag(item.parentReference?.driveId ? item : { ...item, parentReference: { driveId: o.driveId } });
+    if (!e) throw new Error("Ordner angelegt, aber ohne Link.");
     return e;
   }
 

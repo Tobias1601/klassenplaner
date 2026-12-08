@@ -512,3 +512,30 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
 .ergebnis-ordner { flex-basis: 100%; display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.4rem; }
 .ergebnis-ordner p { margin: 0; }
 .einfach.spalten-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.2rem 1rem; }
+
+/* Schnell-Erfassung Beobachtungen – große Kacheln fürs Tablet */
+.schnell-erfassung { display: flex; flex-direction: column; gap: 0.8rem; }
+.kind-kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.5rem; }
+.kind-kachel { font: inherit; position: relative; min-height: 60px; padding: 0.5rem 0.6rem; border-radius: 10px; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); cursor: pointer; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; touch-action: manipulation; }
+.kind-kachel:hover { border-color: var(--akzent); }
+.kind-kachel.an { background: var(--akzent); color: var(--akzent-text); border-color: var(--akzent); }
+.kind-kachel .kachel-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind-kachel .kachel-zahl { font-size: 0.75rem; opacity: 0.7; }
+.kind-kachel.wenig:not(.an) .kachel-zahl { color: var(--warn-text); opacity: 1; font-weight: 700; }
+.schnell-zeile { display: flex; gap: 0.5rem; position: sticky; bottom: 0.5rem; }
+.schnell-zeile input { flex: 1; min-height: 48px; font-size: 1.05rem; }
+
+/* Wochenplan (Themen, Einführung, Aufgaben je Fach) */
+.wochenplan { margin-top: 1rem; }
+.wochenplan-faecher { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.wochenplan-fach { border-left: 4px solid var(--fach); padding-left: 0.75rem; display: flex; flex-direction: column; gap: 0.6rem; align-items: stretch; }
+.wochenplan-fach h3 { margin: 0; }
+.wp-block { display: flex; flex-direction: column; gap: 0.3rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--linie); }
+.wp-kopf { display: flex; gap: 0.4rem; align-items: baseline; }
+.wp-titel { font-weight: 600; white-space: nowrap; font-size: 0.9rem; }
+.wp-feld { width: 100%; resize: none; overflow: hidden; min-height: 2rem; font: inherit; }
+.wp-feld.fett { font-weight: 700; }
+.wp-aufgaben { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.wp-plus { align-self: flex-start; }
+.wochenordner-liste .unterordner { flex-direction: column; align-items: flex-start; }
+.wochenordner-liste .unterordner > ul { padding-left: 1rem; }

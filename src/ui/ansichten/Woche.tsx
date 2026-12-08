@@ -6,6 +6,8 @@ import { namensliste } from "../../zustand";
 import { linksIn } from "../../daten/links";
 import { LinkKnopf } from "../DateiWahl";
 import { Verknuepfungen } from "../Verknuepfungen";
+import { themenFuer, Wochenplan } from "../Wochenplan";
+import { Wochenordner } from "../Wochenordner";
 import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useListe } from "../gemeinsam";
 import { fachFarbe } from "../farben";
 import { geburtstage, periodeVon, zellenFuerTag, type Zelle } from "../planerLogik";
@@ -114,6 +116,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
                     heute={d === h}
                     farbe={z.fach ? fachFarbe(faecher.get(z.fach)) : ""}
                     fachName={String(faecher.get(z.fach)?.Name ?? z.fach)}
+                    sw={sw}
                     offen={bearbeite === schluessel}
                     oeffnen={() => setBearbeite(schluessel)}
                     schliessen={() => setBearbeite(null)}
@@ -126,6 +129,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
 
         <aside class="woche-seite">
           <WochenInfo sw={sw} mo={mo} periode={periode} wochen={wochen} />
+          <Wochenordner sw={sw} kw={kalenderwoche(mo)} periode={periode} />
           <section class="karte kompakt">
             <h2>Dateien SW {sw}</h2>
             <Verknuepfungen
@@ -145,6 +149,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
           <Periodenuebersicht periode={periode} perioden={perioden} termine={termine} />
         </aside>
       </div>
+      <Wochenplan sw={sw} />
     </Seite>
   );
 }
@@ -158,6 +163,7 @@ function StundenZelle(p: {
   heute: boolean;
   farbe: string;
   fachName: string;
+  sw: number;
   offen: boolean;
   oeffnen: () => void;
   schliessen: () => void;
@@ -166,7 +172,7 @@ function StundenZelle(p: {
   const klassen = ["stundenzelle", p.pause && "pause", p.frei && "frei", p.heute && "heute", z.entfaellt && "entfaellt", z.markiert && !p.pause && "grau"]
     .filter(Boolean)
     .join(" ");
-  if (p.offen) return <ZellEditor zelle={z} pause={p.pause} schliessen={p.schliessen} />;
+  if (p.offen) return <ZellEditor zelle={z} pause={p.pause} sw={p.sw} schliessen={p.schliessen} />;
   return (
     <div
       role="button"
@@ -200,9 +206,10 @@ function StundenZelle(p: {
   );
 }
 
-function ZellEditor(p: { zelle: Zelle; pause: boolean; schliessen: () => void }) {
+function ZellEditor(p: { zelle: Zelle; pause: boolean; sw: number; schliessen: () => void }) {
   const z = p.zelle;
   const faecher = useTabelle("einstellungen", "Faecher") ?? [];
+  const wochenplan = useTabelle("planer", "Wochenplan") ?? [];
   const [text, setText] = useState(zumBearbeiten(z.text));
   const [fach, setFach] = useState(z.eintrag?.Fach ? String(z.eintrag.Fach) : "");
   const [entfaellt, setEntfaellt] = useState(z.entfaellt);
@@ -245,6 +252,16 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; schliessen: () => void })
         placeholder={p.pause ? "z. B. Buddytreffen" : "Was ist geplant?"}
         onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
       />
+      {!p.pause && themenFuer(wochenplan, p.sw, fach || z.fach).length > 0 && (
+        <div class="chips wahl klein" role="group" aria-label="Thema aus dem Wochenplan">
+          {themenFuer(wochenplan, p.sw, fach || z.fach).map((t) => (
+            <button key={t.teil} type="button" class="chip knopf-chip" title="Thema aus dem Wochenplan einsetzen"
+              onClick={() => { setText(text.trim() ? `${text.trim()}\n${t.thema}` : t.thema); ref.current?.focus(); }}>
+              + {t.thema}
+            </button>
+          ))}
+        </div>
+      )}
       {!p.pause && (
         <div class="zeile">
           <select value={fach} onChange={(e) => setFach((e.target as HTMLSelectElement).value)} title="Fach für diese Stunde ändern">

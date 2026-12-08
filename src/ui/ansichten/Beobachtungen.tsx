@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { heute, mitWochentag, kurz } from "../../daten/datum";
+import { heute, mitWochentag, kurz, plusTage } from "../../daten/datum";
 import type { Zeile } from "../../daten/schema";
 import { aendern, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../../daten/store";
 import { melden, namensliste } from "../../zustand";
 import { einschaetzungFarbe, themaFarbe } from "../farben";
-import { BereichChip, Bestaetigen, EinschEtikett, KinderWahl, kinderNamen, KindSelect, Laden, Seite, Txt, WertWahl, useAutoHoehe, useListe } from "../gemeinsam";
+import { BereichChip, Bestaetigen, EinschEtikett, KinderWahl, kindName, kinderNamen, KindSelect, Laden, Seite, Txt, WertWahl, useAutoHoehe, useListe } from "../gemeinsam";
 
 const teile = (s: unknown) =>
   String(s ?? "")
@@ -18,6 +18,11 @@ export function Beobachtungen() {
   const zeugnis = useTabelle("einstellungen", "Zeugnisbausteine") ?? [];
   const kompetenzen = useTabelle("einstellungen", "Kompetenzen") ?? [];
   const [bearbeite, setBearbeite] = useState<Zeile | null>(null);
+  const [modus, setModusRoh] = useState<"schnell" | "ausfuehrlich">(localStorage.getItem(MODUS) === "ausfuehrlich" ? "ausfuehrlich" : "schnell");
+  const setModus = (m: "schnell" | "ausfuehrlich") => {
+    localStorage.setItem(MODUS, m); // nur die Ansicht, keine Daten
+    setModusRoh(m);
+  };
 
   const [fKind, setFKind] = useState("");
   const [fBereich, setFBereich] = useState("");
@@ -43,15 +48,27 @@ export function Beobachtungen() {
   const zeugnisLabel = new Map(zeugnis.map((z) => [String(z.Kuerzel), String(z.Kurzlabel || z.Kuerzel)]));
 
   return (
-    <Seite titel="Beobachtungen">
-      <Erfassung
-        key={bearbeite ? String(bearbeite.ID) : "neu"}
-        alt={bearbeite}
-        fertig={() => setBearbeite(null)}
-        bereiche={bereiche}
-        zeugnis={zeugnis}
-        kompetenzen={kompetenzen}
-      />
+    <Seite
+      titel="Beobachtungen"
+      aktionen={
+        <div class="segment" role="group" aria-label="Erfassung">
+          <button type="button" class={"knopf" + (modus === "schnell" && !bearbeite ? " haupt" : "")} onClick={() => { setBearbeite(null); setModus("schnell"); }}>Schnell</button>
+          <button type="button" class={"knopf" + (modus === "ausfuehrlich" || bearbeite ? " haupt" : "")} onClick={() => setModus("ausfuehrlich")}>Ausführlich</button>
+        </div>
+      }
+    >
+      {modus === "schnell" && !bearbeite ? (
+        <SchnellErfassung beob={beob ?? []} ergaenzen={(z) => setBearbeite(z)} />
+      ) : (
+        <Erfassung
+          key={bearbeite ? String(bearbeite.ID) : "neu"}
+          alt={bearbeite}
+          fertig={() => setBearbeite(null)}
+          bereiche={bereiche}
+          zeugnis={zeugnis}
+          kompetenzen={kompetenzen}
+        />
+      )}
 
       <section class="karte">
         <div class="filterleiste">
@@ -120,6 +137,89 @@ export function Beobachtungen() {
         )}
       </section>
     </Seite>
+  );
+}
+
+const MODUS = "p4d-beobachtung-modus";
+
+/**
+ * Schnell-Erfassung (auch am Tablet): Kind antippen, einen Satz schreiben, Enter.
+ * Die Zahl auf der Kachel = Beobachtungen der letzten 4 Wochen – so sieht man, wen man zuletzt kaum beobachtet hat.
+ */
+function SchnellErfassung(p: { beob: Zeile[]; ergaenzen: (z: Zeile) => void }) {
+  const kinder = (namensliste.value?.kinder ?? []).filter((k) => k.aktiv);
+  const [gewaehlt, setGewaehlt] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [speichert, setSpeichert] = useState(false);
+  const [zuletzt, setZuletzt] = useState<Zeile | null>(null);
+  const feld = useRef<HTMLInputElement>(null);
+  const seit = plusTage(heute(), -28);
+  const anzahl = new Map<string, number>();
+  for (const b of p.beob) if (String(b.Datum) >= seit) for (const k of teile(b.Kinder)) anzahl.set(k, (anzahl.get(k) ?? 0) + 1);
+
+  const tippen = (kz: string) => {
+    const neuWahl = gewaehlt.includes(kz) ? gewaehlt.filter((x) => x !== kz) : [...gewaehlt, kz];
+    setGewaehlt(neuWahl);
+    if (neuWahl.length) setTimeout(() => feld.current?.focus(), 0);
+  };
+
+  const speichern = async () => {
+    if (!gewaehlt.length || !text.trim() || speichert) return;
+    setSpeichert(true);
+    try {
+      const [z] = await neu(
+        "lernbegleitung",
+        "Beobachtungen",
+        [{ Datum: heute(), Kinder: gewaehlt.join(";"), Beobachtung: schuetzen(text.trim()), Bereiche: "", Zeugnis: "", Einschaetzung: null, NextStep: null }],
+        true,
+      );
+      setZuletzt(z ?? null);
+      setGewaehlt([]);
+      setText("");
+      feld.current?.blur();
+    } catch {
+      /* Meldung kommt aus dem Store */
+    } finally {
+      setSpeichert(false);
+    }
+  };
+
+  if (!kinder.length) return <section class="karte"><p class="leise">Die Namensliste ist leer.</p></section>;
+  return (
+    <section class="karte schnell-erfassung">
+      <div class="kind-kacheln" role="group" aria-label="Kinder">
+        {kinder.map((k) => {
+          const n = anzahl.get(k.kuerzel) ?? 0;
+          const an = gewaehlt.includes(k.kuerzel);
+          return (
+            <button key={k.kuerzel} type="button" class={"kind-kachel" + (an ? " an" : "") + (n === 0 ? " wenig" : "")} aria-pressed={an} onClick={() => tippen(k.kuerzel)}
+              title={`${n} Beobachtungen in den letzten 4 Wochen`}>
+              <span class="kachel-name">{kindName(k.kuerzel)}</span>
+              <span class="kachel-zahl">{n}</span>
+            </button>
+          );
+        })}
+      </div>
+      <form class="schnell-zeile" onSubmit={(e) => { e.preventDefault(); void speichern(); }}>
+        <input
+          ref={feld}
+          type="text"
+          enterKeyHint="send"
+          autoComplete="off"
+          placeholder={gewaehlt.length ? `Was hast du bei ${gewaehlt.map(kindName).join(", ")} beobachtet?` : "Erst ein Kind antippen …"}
+          value={text}
+          disabled={!gewaehlt.length}
+          onInput={(e) => setText((e.target as HTMLInputElement).value)}
+        />
+        <button type="submit" class="knopf haupt gross" disabled={!gewaehlt.length || !text.trim() || speichert}>Speichern</button>
+      </form>
+      {zuletzt && (
+        <p class="leise klein zeile eng">
+          ✓ Gespeichert für {teile(zuletzt.Kinder).map(kindName).join(", ")}.
+          <button type="button" class="knopf klein-knopf" onClick={() => p.ergaenzen(zuletzt)}>Bereich, Zeugnis … ergänzen</button>
+        </p>
+      )}
+    </section>
   );
 }
 

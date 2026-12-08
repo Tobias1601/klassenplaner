@@ -40,7 +40,7 @@ export interface Wurzel {
   webUrl?: string;
 }
 
-const kodiert = (pfad: string) => pfad.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+export const kodiert = (pfad: string) => pfad.split("/").filter(Boolean).map(encodeURIComponent).join("/");
 
 function ortAus(item: DriveItem): { ort: Ort; eigen: boolean } | null {
   if (item.remoteItem?.parentReference?.driveId) {
@@ -158,37 +158,7 @@ export class OneDrive {
    * Bis 4 MB in einem Stück, darüber mit Upload-Sitzung in Teilen.
    */
   async hochladenNeu(relativ: string, datei: Blob, fortschritt?: (anteil: number) => void): Promise<DriveItem> {
-    const KLEIN = 4 * 1024 * 1024;
-    if (datei.size <= KLEIN) {
-      const r = await this.g.json<DriveItem>(this.adresse(relativ) + "/content?@microsoft.graph.conflictBehavior=rename", {
-        method: "PUT",
-        body: datei,
-        headers: { "Content-Type": "application/octet-stream" },
-      });
-      fortschritt?.(1);
-      return r;
-    }
-    const sitzung = await this.g.json<{ uploadUrl: string }>(this.adresse(relativ) + "/createUploadSession", {
-      method: "POST",
-      json: { item: { "@microsoft.graph.conflictBehavior": "rename" } },
-    });
-    const STUECK = 10 * 320 * 1024; // muss ein Vielfaches von 320 KiB sein
-    for (let von = 0; von < datei.size; von += STUECK) {
-      const bis = Math.min(von + STUECK, datei.size);
-      // Die Upload-Adresse ist vorab berechtigt: hier KEIN Authorization-Header mitschicken.
-      const res = await fetch(sitzung.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Range": `bytes ${von}-${bis - 1}/${datei.size}` },
-        body: datei.slice(von, bis),
-      });
-      if (!res.ok) {
-        await fetch(sitzung.uploadUrl, { method: "DELETE" }).catch(() => undefined);
-        throw new GraphFehler(res.status, "upload", "Hochladen abgebrochen. Bitte nochmal versuchen.");
-      }
-      fortschritt?.(bis / datei.size);
-      if (bis === datei.size) return (await res.json()) as DriveItem;
-    }
-    throw new Error("Leere Datei.");
+    return hochladenAn(this.g, this.adresse(relativ), datei, fortschritt);
   }
 
   /** Lädt eine Datei herunter und liefert den eTag mit (für späteres Hochladen mit If-Match). */
@@ -197,6 +167,44 @@ export class OneDrive {
     const res = await this.g.anfrage(this.elementAdresse(item.id) + "/content");
     return { daten: await res.arrayBuffer(), eTag: item.eTag ?? "" };
   }
+}
+
+/**
+ * Lädt eine Datei beliebiger Größe an eine Graph-Adresse („/drives/…/items/…:/name:“);
+ * gibt es den Namen schon, wird umbenannt. Bis 4 MB in einem Stück, darüber in Teilen.
+ */
+export async function hochladenAn(g: GraphClient, adresse: string, datei: Blob, fortschritt?: (anteil: number) => void): Promise<DriveItem> {
+  const KLEIN = 4 * 1024 * 1024;
+  if (datei.size <= KLEIN) {
+    const r = await g.json<DriveItem>(adresse + "/content?@microsoft.graph.conflictBehavior=rename", {
+      method: "PUT",
+      body: datei,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
+    fortschritt?.(1);
+    return r;
+  }
+  const sitzung = await g.json<{ uploadUrl: string }>(adresse + "/createUploadSession", {
+    method: "POST",
+    json: { item: { "@microsoft.graph.conflictBehavior": "rename" } },
+  });
+  const STUECK = 10 * 320 * 1024; // muss ein Vielfaches von 320 KiB sein
+  for (let von = 0; von < datei.size; von += STUECK) {
+    const bis = Math.min(von + STUECK, datei.size);
+    // Die Upload-Adresse ist vorab berechtigt: hier KEIN Authorization-Header mitschicken.
+    const res = await fetch(sitzung.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Range": `bytes ${von}-${bis - 1}/${datei.size}` },
+      body: datei.slice(von, bis),
+    });
+    if (!res.ok) {
+      await fetch(sitzung.uploadUrl, { method: "DELETE" }).catch(() => undefined);
+      throw new GraphFehler(res.status, "upload", "Hochladen abgebrochen. Bitte nochmal versuchen.");
+    }
+    fortschritt?.(bis / datei.size);
+    if (bis === datei.size) return (await res.json()) as DriveItem;
+  }
+  throw new Error("Leere Datei.");
 }
 
 export function base64ZuBytes(b64: string): Uint8Array {

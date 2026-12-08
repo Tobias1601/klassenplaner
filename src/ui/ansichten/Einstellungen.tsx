@@ -3,6 +3,8 @@ import type { DateiSchluessel } from "../../daten/schema";
 import { DATEIEN, dateiPfade, mitJahr } from "../../daten/schema";
 import { aendern, laden, loeschen, neu, useTabelle, zumBearbeiten } from "../../daten/store";
 import { KONFIG } from "../../konfig";
+import { gewaehlterOrdner } from "../../speicher/datenordner";
+import { OrdnerWaehlen } from "../Einrichtung";
 import { melden, speicher } from "../../zustand";
 import { Laden, Seite } from "../gemeinsam";
 import { fachFarbe, farbStil } from "../farben";
@@ -283,9 +285,16 @@ function Dateien() {
         Fächer, Bereiche, Zeugnis-Bausteine und Personen (Blätter in 1_Übersicht) und die Namensliste bearbeitest du direkt in Excel.
         Danach hier „neu laden“.
       </p>
+      {s?.art === "onedrive" && (
+        <p class="zeile klein">
+          <span class="leise">Ordner: <strong>{gewaehlterOrdner()?.name ?? `${KONFIG.wurzelOrdner} (oben im OneDrive)`}</strong></span>
+          <OrdnerWaehlen text="Anderen Ordner wählen" />
+        </p>
+      )}
       <ul class="einfach">
         {dateien.map((d) => {
-          const name = `${KONFIG.wurzelOrdner}/${mitJahr(d.pfad, KONFIG.schuljahr)}`;
+          const o = gewaehlterOrdner();
+          const name = o ? `${o.name}/${mitJahr(d.pfad, "")}` : `${KONFIG.wurzelOrdner}/${mitJahr(d.pfad, KONFIG.schuljahr)}`;
           return (
             <li key={d.pfad}>
               {links[d.pfad] ? (

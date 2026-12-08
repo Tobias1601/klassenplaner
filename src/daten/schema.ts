@@ -147,6 +147,8 @@ export const DATEIEN: DateiSchema[] = [
       t("Wochen", "ID, SW:zahl, KW:zahl, Montag:datum, Periode:zahl, Info, OrdnerId"),
       t("Stunden", "ID, Datum:datum, Stunde, Fach, Markiert:bool, Text, Entfaellt:bool"),
       t("Termine", "ID, Datum:datum, Uhrzeit, Text, Art"),
+      // Wochenplan je Schulwoche und Fach: Teil „1“–„3“ = Thema 1–3, „Zusatz“, „HÜ“ (Text der Hausübung in Einfuehrung)
+      t("Wochenplan", "ID, SW:zahl, Fach, Teil, Thema, Einfuehrung, Aufgabe1, Aufgabe2, Aufgabe3, Aufgabe4, Aufgabe5"),
     ],
   },
   {
@@ -213,7 +215,8 @@ export const DATEIEN: DateiSchema[] = [
 ];
 
 /** Zusätzliche Ordner, die beim Einrichten angelegt werden. */
-export const ORDNER = ["{jahr}", "{jahr}/Schulwochen", "Exporte"];
+/** Ordner, die beim Einrichten angelegt werden (weitere entstehen beim ersten Hochladen). */
+export const ORDNER = ["{jahr}"];
 
 export function datei(schluessel: DateiSchluessel): DateiSchema {
   const d = DATEIEN.find((x) => x.schluessel === schluessel);
@@ -237,8 +240,9 @@ export function dateiPfade(): string[] {
   return [...new Set(DATEIEN.map((d) => d.pfad))];
 }
 
+/** „{jahr}/1_Übersicht.xlsx“ → „2026-27/1_Übersicht.xlsx“; ohne Jahr (selbst gewählter Ordner) → „1_Übersicht.xlsx“ */
 export function mitJahr(pfad: string, jahr: string): string {
-  return pfad.replace("{jahr}", jahr);
+  return jahr ? pfad.replace("{jahr}", jahr) : pfad.replace(/\{jahr\}\/?/, "");
 }
 
 /** Kurze, stabile Zufalls-ID für neue Zeilen. */

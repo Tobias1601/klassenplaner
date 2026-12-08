@@ -47,6 +47,10 @@ export interface Speicher {
    * Der Name muss vorher geschützt sein (keine Kindernamen).
    */
   dateiHochladen(datei: File, name: string, ordner?: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag>;
+  /** Lädt eine Datei in einen beliebigen Ordner (z. B. den Wochenordner); gleicher Name → umbenannt. Name vorher schützen. */
+  dateiHochladenIn(ordner: { driveId: string; id: string }, datei: File, name: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag>;
+  /** Legt einen Unterordner an; gibt es ihn schon, wird der vorhandene geliefert. */
+  ordnerAnlegenIn(ordner: { driveId: string; id: string }, name: string): Promise<DateiEintrag>;
   /** Liest alle Blätter einer (alten) Excel-Mappe nur lesend – für den Import. */
   blaetterLesen(datei: DateiEintrag): Promise<Blatt[]>;
   /** Sitzungen schließen, Zwischenspeicher leeren */

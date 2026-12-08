@@ -3,6 +3,7 @@
  * Wird im fertigen Build nicht mitgeliefert (dynamischer Import nur bei import.meta.env.DEV).
  */
 import { KonfliktFehler } from "../graph/client";
+import { kalenderwoche, plusTage } from "../daten/datum";
 import { DATEIEN, tabelle, type DateiSchluessel, type Zeile } from "../daten/schema";
 import { altLernbegleitung, altUebersicht } from "../demo/altMappen";
 import { DEMO_DATEN, DEMO_KINDER } from "../demo/beispielDaten";
@@ -25,7 +26,7 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   sw: [f("sw13", "SW13", true)],
   sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
   mat: [f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
-  meine: [f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("gd", "Google Drive Kopie", true)],
+  meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("gd", "Google Drive Kopie", true)],
   gd: [f("gdm", "Mathematik", true), f("gdd", "Deutsch", true), f("gd1", "Elternbrief Oktober.docx")],
   // wie in echten Kopien: ein Bogen pro Kind, Name mit Unterstrich (erfundene Demo-Namen)
   gdk: DEMO_KINDER.slice(0, 8).map((k, i) => f(`gdk${i}`, `KC1_Bewertungsbogen_${k.Vorname}.pdf`)),
@@ -42,10 +43,30 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
     f("gke8w", `Bewertungsbogen_${DEMO_KINDER[8].Vorname}.docx`),
     f("gkev", "Vorlage Bewertungsbogen.docx"),
   ],
+  // Wochenordner wie aus Google Drive kopiert: Periode n › „SW n _ KW m“ (Schrägstrich wurde zu „_“)
+  schule: [f("skw", "Schul-_Kalenderwochen", true)],
+  ...wochenOrdner(),
   alt: [f("alt1", "ALT_1_Übersicht.xlsx"), f("alt2", "ALT_2_Lernbegleitung.xlsx")],
   u: [f("u1", "Englisch Story Time.pptx"), f("u2", "Sport Bodenübungen.pdf")],
   geteilt: [f("t1", "Terminplan Schule 2026-27.xlsx"), f("t2", "Konferenzprotokoll.docx")],
 };
+
+function wochenOrdner(): Record<string, DateiEintrag[]> {
+  const perioden = [[1, 7], [8, 16], [17, 23], [24, 30], [31, 37], [38, 43]];
+  const o: Record<string, DateiEintrag[]> = { skw: perioden.map((_, i) => f(`per${i + 1}`, `Periode ${i + 1}`, true)) };
+  perioden.forEach(([von, bis], i) => {
+    o[`per${i + 1}`] = [];
+    for (let sw = von; sw <= bis; sw++) {
+      const kw = kalenderwoche(plusTage("2026-09-14", (sw - 1) * 7));
+      o[`per${i + 1}`].push(f(`sw${sw}o`, `SW ${sw} _ KW ${kw}`, true));
+      o[`sw${sw}o`] = [f(`sw${sw}d`, "Druck", true), f(`sw${sw}p`, `SW${sw}_Mathematik.pptx`), f(`sw${sw}x`, `SW ${sw} _ KW ${kw}.xlsx`)];
+      o[`sw${sw}d`] = [f(`sw${sw}d1`, `Arbeitsblatt SW${sw}.pdf`)];
+    }
+  });
+  delete o.sw14o; // eine Woche ohne Ordner – zum Ausprobieren von „Ordner anlegen“
+  o.per2 = o.per2.filter((e) => e.id !== "sw14o");
+  return o;
+}
 
 export class DemoSpeicher implements Speicher {
   readonly art = "demo" as const;
@@ -152,6 +173,25 @@ export class DemoSpeicher implements Speicher {
     }
     const e = f("neu" + Date.now(), name);
     DEMO_ORDNER.mat.push(e);
+    return e;
+  }
+
+  async dateiHochladenIn(o: { driveId: string; id: string }, _datei: File, name: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag> {
+    for (const a of [0.5, 1]) {
+      await new Promise((r) => setTimeout(r, 150));
+      fortschritt?.(a);
+    }
+    const e = f("neu" + Date.now(), name);
+    (DEMO_ORDNER[o.id] ??= []).push(e);
+    return e;
+  }
+
+  async ordnerAnlegenIn(o: { driveId: string; id: string }, name: string): Promise<DateiEintrag> {
+    const da = (DEMO_ORDNER[o.id] ??= []).find((e) => e.ordner && e.name === name);
+    if (da) return da;
+    const e = f("ord" + Date.now(), name, true);
+    DEMO_ORDNER[o.id].push(e);
+    DEMO_ORDNER[e.id] = [];
     return e;
   }
 

@@ -11,7 +11,7 @@ import type { DateiEintrag, OrdnerZiel } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
 import { Symbol } from "./symbole";
 
-type Quelle = "p4d" | "meine" | "geteilt" | "suche" | "link";
+export type Quelle = "p4d" | "meine" | "geteilt" | "suche" | "link";
 
 /** zuletzt besuchter Ordner je Verwendungszweck (nur im Arbeitsspeicher) */
 const LETZTER_ORT = new Map<string, { quelle: Quelle; pfad: { driveId: string; id: string; name: string }[] }>();
@@ -28,10 +28,12 @@ export function DateiWahl(p: {
   ordnerWahl?: (o: { driveId: string; id: string; name: string }) => void;
   /** Schlüssel: beim nächsten Öffnen im zuletzt besuchten Ordner starten */
   ortMerken?: string;
+  /** Startreiter, z. B. „meine“, wenn der P4D-Ordner (noch) nicht erreichbar ist */
+  start?: Quelle;
 }) {
   const nach = p.hochladenNach ?? "Material";
   const gemerkt = p.ortMerken ? LETZTER_ORT.get(p.ortMerken) : undefined;
-  const [quelle, setQuelle] = useState<Quelle>(gemerkt?.quelle ?? "p4d");
+  const [quelle, setQuelle] = useState<Quelle>(gemerkt?.quelle ?? p.start ?? "p4d");
   const [pfad, setPfad] = useState<{ driveId: string; id: string; name: string }[]>(gemerkt?.pfad ?? []);
   useEffect(() => {
     if (p.ortMerken && quelle !== "suche" && quelle !== "link") LETZTER_ORT.set(p.ortMerken, { quelle, pfad });
