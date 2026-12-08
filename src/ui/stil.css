@@ -575,3 +575,12 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
 .thema-details ol { margin: 0.2rem 0; padding-left: 1.2rem; }
 .wp-eingeteilt { margin: 0.1rem 0 0.3rem; color: var(--akzent); }
 .wp-eingeteilt.leise { color: var(--leise); }
+
+/* Lernwörter (Planung Deutsch) */
+.lernwoerter .zeile { justify-content: space-between; flex-wrap: wrap; }
+.lw-einfuegen { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.3rem 0; }
+.lw-liste { display: flex; flex-direction: column; gap: 0.25rem; }
+.lw-zeile { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) minmax(0, 2fr); gap: 0.35rem; align-items: start; }
+.lw-zeile .lw-nr { padding-top: 0.45rem; text-align: right; font-size: 0.85rem; }
+.lw-zeile.neu .wp-feld { opacity: 0.8; }
+@media (max-width: 640px) { .lw-zeile { grid-template-columns: 1.4rem minmax(0, 1fr); } .lw-zeile .wp-feld:last-child { grid-column: 2; } }

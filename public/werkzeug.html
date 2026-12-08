@@ -11,7 +11,7 @@
 // Startseite für HTML-Werkzeuge (Timer, Heft-Editor …) aus dem OneDrive.
 // Bewusst OHNE die strenge Sicherheitsregel des Planers, sonst laufen Stile und Skripte der Werkzeuge nicht.
 // Wird ohne Verbindung zum Planer-Tab geöffnet (noopener): Das Werkzeug sieht die Anmeldung des Planers nicht.
-// Den Inhalt schickt der offene Planer-Tab über einen BroadcastChannel derselben Seite.
+// Den Inhalt schickt der offene Planer-Tab über einen BroadcastChannel derselben Seite, dazu window.P4D (Lernwörter …).
 (function () {
   var id = decodeURIComponent(location.hash.slice(1));
   if (!id || typeof BroadcastChannel === "undefined") {
@@ -25,8 +25,14 @@
     if (fertig || !d || d.id !== id || typeof d.html !== "string") return;
     fertig = true;
     kanal.close();
+    // Daten des Planers (z. B. Lernwörter der Woche) als window.P4D – gleich nach <head>, damit das Werkzeug sie beim Start sieht
+    var html = d.html;
+    var vor = "<script>window.P4D = " + JSON.stringify(d.daten || null).replace(/</g, "\\u003c") + ";<\/script>";
+    var kopf = /<head(\s[^>]*)?>/i;
+    if (kopf.test(html)) html = html.replace(kopf, function (x) { return x + vor; });
+    else html = html.replace(/^(\s*<!doctype[^>]*>)?/i, function (x) { return x + vor; });
     document.open();
-    document.write(d.html);
+    document.write(html);
     document.close();
   };
   kanal.postMessage({ bereit: id });

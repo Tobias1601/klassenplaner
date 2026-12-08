@@ -5,11 +5,13 @@
  * (über public/werkzeug.html) – so klappt es auf jedem Gerät, ohne Kopie auf der Festplatte.
  */
 import { useEffect, useState } from "preact/hooks";
-import { aendern, neu, useTabelle } from "../daten/store";
+import { heute, schulwoche } from "../daten/datum";
+import { aendern, aktuell, neu, useTabelle, zumBearbeiten } from "../daten/store";
 import { istWerkzeug, werkzeugName } from "../daten/werkzeuge";
 import type { DateiEintrag } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
 import { DateiWahl } from "./DateiWahl";
+import { lernwoerterDerWoche } from "./Wochenplan";
 
 export const WERKZEUGE_LISTE = "Werkzeuge";
 type Ort = { driveId: string; id: string; name: string };
@@ -29,7 +31,32 @@ function kanalOeffnen() {
   kanal.onmessage = (e: MessageEvent) => {
     const id = (e.data as { bereit?: unknown } | null)?.bereit;
     const w = typeof id === "string" ? GELADEN.get(id) : undefined;
-    if (w) kanal!.postMessage({ id, html: w.html });
+    if (w) kanal!.postMessage({ id, html: w.html, daten: werkzeugDaten() });
+  };
+}
+
+/**
+ * Was ein Werkzeug vom Planer bekommt – dort als `window.P4D` (z. B. der Timer: Lernwörter der Woche).
+ * Nur Unterrichtsinhalte, keine Kinderdaten. Später erweiterbar (Version erhöhen, nur Felder ergänzen).
+ */
+export function werkzeugDaten() {
+  const datum = heute();
+  const sw = schulwoche(datum);
+  const alle = aktuell("planer", "Lernwoerter");
+  // Lernwörter dieser Woche – gibt es noch keine, die der letzten Woche davor
+  const lwSw = [...new Set(alle.map((z) => Number(z.SW)))].filter((w) => w > 0 && w <= sw).sort((a, b) => b - a)[0] ?? null;
+  return {
+    version: 1,
+    quelle: "P4D Planer",
+    datum,
+    sw,
+    lernwoerter:
+      lwSw === null
+        ? null
+        : {
+            sw: lwSw,
+            liste: lernwoerterDerWoche(alle, lwSw).map((z) => ({ wort: zumBearbeiten(String(z.Wort ?? "")), satz: zumBearbeiten(String(z.Satz ?? "")) })),
+          },
   };
 }
 
@@ -48,6 +75,7 @@ async function laden(e: DateiEintrag): Promise<void> {
 
 export function Werkzeuge() {
   const listen = useTabelle("einstellungen", "Listen");
+  useTabelle("planer", "Lernwoerter"); // geladen halten für die Übergabe an die Werkzeuge
   const gemerkt = (listen ?? []).find((l) => l.Liste === WERKZEUGE_LISTE);
   const ort: Ort | null = gemerkt ? (([driveId, id, name]) => ({ driveId, id, name }))(String(gemerkt.Wert).split("\t")) : null;
   const [waehlen, setWaehlen] = useState(false);

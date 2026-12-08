@@ -200,7 +200,8 @@ export class DemoSpeicher implements Speicher {
     await new Promise((r) => setTimeout(r, 200));
     const name = Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.name ?? "Werkzeug";
     const html = `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>${name}</title>` +
-      `<body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><div><h1>${name}</h1><p>Demo-Werkzeug (erfunden)</p></div></body></html>`;
+      `<body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><div><h1>${name}</h1><p>Demo-Werkzeug (erfunden)</p><pre id="p4d"></pre></div>` +
+      `<script>document.getElementById("p4d").textContent = JSON.stringify(window.P4D && window.P4D.lernwoerter, null, 1);</` + `script></body></html>`;
     return new Blob([html], { type: "text/html" });
   }
 

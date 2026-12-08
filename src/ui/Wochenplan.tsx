@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Zeile } from "../daten/schema";
 import { aendern, aktuell, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../daten/store";
 import { kurz, WOCHENTAGE, wochentag } from "../daten/datum";
+import { lernwoerterLesen, lernwoerterText } from "../daten/lernwoerter";
+import { melden } from "../zustand";
 import { fachFarbe } from "./farben";
 import { useAutoHoehe, useFaecher } from "./gemeinsam";
 
@@ -102,6 +104,7 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
                 }
                 return <Block key={teil} sw={sw} fach={fach} teil={teil} z={z} stunden={stunden} />;
               })}
+              {fach === "D" && <Lernwoerter sw={sw} />}
             </div>
           );
         })}
@@ -167,7 +170,7 @@ export function stundenMitThema(stunden: Zeile[], id: string): Zeile[] {
     .sort((a, b) => String(a.Datum).localeCompare(String(b.Datum)) || String(a.Stunde).localeCompare(String(b.Stunde), "de", { numeric: true }));
 }
 
-function Feld(p: { wert: string; platz: string; fett?: boolean; onSet: (t: string) => void }) {
+function Feld(p: { wert: string; platz: string; fett?: boolean; onSet: (t: string) => void; live?: boolean }) {
   const [t, setT] = useState(p.wert);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => setT(p.wert), [p.wert]);
@@ -180,9 +183,13 @@ function Feld(p: { wert: string; platz: string; fett?: boolean; onSet: (t: strin
       value={t}
       placeholder={p.platz}
       aria-label={p.platz}
-      onInput={(e) => setT((e.target as HTMLTextAreaElement).value)}
+      onInput={(e) => {
+        const v = (e.target as HTMLTextAreaElement).value;
+        setT(v);
+        if (p.live) p.onSet(v);
+      }}
       onBlur={() => {
-        if (t !== p.wert) p.onSet(t);
+        if (!p.live && t !== p.wert) p.onSet(t);
       }}
     />
   );
@@ -202,4 +209,122 @@ export function themenDerWoche(zeilen: Zeile[], sw: number): Thema[] {
     .filter((z) => Number(z.SW) === sw && ["1", "2", "3"].includes(String(z.Teil)) && z.Thema && z.ID)
     .sort((a, b) => String(a.Fach).localeCompare(String(b.Fach)) || String(a.Teil).localeCompare(String(b.Teil)))
     .map((z) => ({ id: String(z.ID), fach: String(z.Fach), teil: String(z.Teil), thema: zumBearbeiten(String(z.Thema)), zeile: z }));
+}
+
+// ---------------------------------------------------------------- Lernwörter (Tabelle „Lernwoerter“)
+
+export function lernwoerterDerWoche(alle: Zeile[], sw: number): Zeile[] {
+  return alle.filter((z) => Number(z.SW) === sw).sort((a, b) => (Number(a.Nr) || 0) - (Number(b.Nr) || 0));
+}
+
+function Lernwoerter({ sw }: { sw: number }) {
+  const alle = useTabelle("planer", "Lernwoerter");
+  const [einfuegen, setEinfuegen] = useState(false);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    setEinfuegen(false);
+    setText("");
+  }, [sw]);
+  if (!alle) return null;
+  const liste = lernwoerterDerWoche(alle, sw);
+  const naechste = liste.reduce((n, z) => Math.max(n, Number(z.Nr) || 0), 0) + 1;
+  const klar = () => liste.map((z) => ({ wort: zumBearbeiten(String(z.Wort ?? "")), satz: zumBearbeiten(String(z.Satz ?? "")) }));
+
+  const uebernehmen = async () => {
+    const neue = lernwoerterLesen(text);
+    if (!neue.length) return setEinfuegen(false);
+    let ab = naechste;
+    if (liste.length && window.confirm(`Die ${liste.length} vorhandenen Lernwörter ersetzen?\n(Abbrechen = unten anhängen)`)) {
+      for (const z of liste) await loeschen("planer", "Lernwoerter", z, true).catch(() => undefined);
+      ab = 1;
+    }
+    try {
+      await neu("planer", "Lernwoerter", neue.map((x, i) => ({ SW: sw, Nr: ab + i, Wort: schuetzen(x.wort) || null, Satz: schuetzen(x.satz) || null })), true);
+      setText("");
+      setEinfuegen(false);
+    } catch {
+      /* Meldung aus dem Store */
+    }
+  };
+
+  const kopieren = async () => {
+    try {
+      await navigator.clipboard.writeText(lernwoerterText(klar()));
+      melden("ok", "Kopiert – im Timer bei „Lernwörter › ✎ Einfügen“ einfügen.");
+    } catch {
+      melden("fehler", "Kopieren ging nicht – bitte die Wörter markieren und mit Cmd+C kopieren.");
+    }
+  };
+
+  return (
+    <div class="wp-block lernwoerter">
+      <div class="zeile">
+        <span class="wp-titel">Lernwörter{liste.length ? ` (${liste.length})` : ""}</span>
+        <span class="zeile eng">
+          <button type="button" class="knopf klein-knopf leise-knopf" onClick={() => setEinfuegen(!einfuegen)} title="Viele Wörter auf einmal einfügen">
+            Liste einfügen
+          </button>
+          {liste.length > 0 && (
+            <button type="button" class="knopf klein-knopf leise-knopf" onClick={() => void kopieren()} title="Im Format „die Jacke: Satz …“ kopieren">
+              für Timer kopieren
+            </button>
+          )}
+        </span>
+      </div>
+      {einfuegen && (
+        <div class="lw-einfuegen">
+          <textarea rows={5} class="wp-feld" value={text} placeholder={"die Jacke: Der Knopf der Jacke ist abgerissen.\nteilen: Wir teilen uns den Kuchen."}
+            aria-label="Lernwörter einfügen, eine Zeile pro Wort" onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          <div class="zeile eng">
+            <button type="button" class="knopf klein-knopf haupt" onClick={() => void uebernehmen()}>Übernehmen</button>
+            <button type="button" class="knopf klein-knopf" onClick={() => setEinfuegen(false)}>Abbrechen</button>
+            <span class="leise klein">eine Zeile pro Wort: „Wort: Satz“</span>
+          </div>
+        </div>
+      )}
+      <div class="lw-liste">
+        {liste.map((z, i) => <LwZeile key={String(z.ID)} z={z} nr={i + 1} />)}
+        <LwNeu key={`neu-${sw}-${naechste}`} sw={sw} nr={naechste} anzeigeNr={liste.length + 1} />
+      </div>
+    </div>
+  );
+}
+
+function LwZeile({ z, nr }: { z: Zeile; nr: number }) {
+  const w = (f: string) => zumBearbeiten(String(z[f] ?? ""));
+  const set = (f: "Wort" | "Satz") => (t: string) => {
+    const wert = schuetzen(t.trim()) || null;
+    const anders = f === "Wort" ? z.Satz : z.Wort;
+    const geht = !wert && !anders ? loeschen("planer", "Lernwoerter", z, true) : aendern("planer", "Lernwoerter", z, { [f]: wert }, true);
+    void geht.catch(() => undefined);
+  };
+  return (
+    <div class="lw-zeile">
+      <span class="lw-nr leise">{nr}.</span>
+      <Feld wert={w("Wort")} platz="Wort" fett onSet={set("Wort")} />
+      <Feld wert={w("Satz")} platz="Satz" onSet={set("Satz")} />
+    </div>
+  );
+}
+
+/** leere Zeile am Ende – gespeichert wird erst, wenn man die Zeile verlässt (sonst springt der Cursor) */
+function LwNeu({ sw, nr, anzeigeNr }: { sw: number; nr: number; anzeigeNr: number }) {
+  const [wort, setWort] = useState("");
+  const [satz, setSatz] = useState("");
+  const zeile = useRef<HTMLDivElement>(null);
+  const speichern = () => {
+    if (!wort.trim() && !satz.trim()) return;
+    void neu("planer", "Lernwoerter", [{ SW: sw, Nr: nr, Wort: schuetzen(wort.trim()) || null, Satz: schuetzen(satz.trim()) || null }], true).catch(() => undefined);
+  };
+  return (
+    <div class="lw-zeile neu" ref={zeile}
+      onFocusOut={(e) => {
+        const ziel = (e as FocusEvent).relatedTarget as Node | null;
+        if (!ziel || !zeile.current?.contains(ziel)) speichern();
+      }}>
+      <span class="lw-nr leise">{anzeigeNr}.</span>
+      <Feld wert="" platz="neues Wort" fett onSet={setWort} live />
+      <Feld wert="" platz="Satz" onSet={setSatz} live />
+    </div>
+  );
 }

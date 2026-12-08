@@ -149,6 +149,8 @@ export const DATEIEN: DateiSchema[] = [
       t("Termine", "ID, Datum:datum, Uhrzeit, Text, Art"),
       // Wochenplan je Schulwoche und Fach: Teil „1“–„3“ = Thema 1–3, „Zusatz“, „HÜ“ (Text der Hausübung in Einfuehrung)
       t("Wochenplan", "ID, SW:zahl, Fach, Teil, Thema, Einfuehrung, Aufgabe1, Aufgabe2, Aufgabe3, Aufgabe4, Aufgabe5, Notizen"),
+      // Lernwörter je Schulwoche (Wort mit Artikel + Satz) – auch für den Timer
+      t("Lernwoerter", "ID, SW:zahl, Nr:zahl, Wort, Satz"),
     ],
   },
   {
