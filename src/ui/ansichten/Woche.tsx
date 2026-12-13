@@ -1,3 +1,4 @@
+import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { heute, kalenderwoche, kurz, montagDerSW, mitWochentag, plusTage, schulwoche, WOCHENTAGE } from "../../daten/datum";
 import type { Zeile } from "../../daten/schema";
@@ -8,7 +9,7 @@ import { LinkKnopf } from "../DateiWahl";
 import { Verknuepfungen } from "../Verknuepfungen";
 import { stundenMitThema, themenDerWoche, Wochenplan, type Thema } from "../Wochenplan";
 import { Wochenordner } from "../Wochenordner";
-import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useListe, useSchmal } from "../gemeinsam";
+import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useSchmal } from "../gemeinsam";
 import { fachFarbe } from "../farben";
 import { geburtstage, periodeVon, zellenFuerTag, type Zelle } from "../planerLogik";
 import { gehe, link } from "../route";
@@ -118,9 +119,17 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
                   <button type="button" class="frei-weg" title="Doch kein freier Tag" aria-label="Freien Tag aufheben" onClick={() => freiAufheben(d)}>✕</button>
                 </div>
               ) : (
-                <button type="button" class="frei-knopf" title="Diesen Tag als frei markieren (Feiertag, Ferien …)" onClick={() => freiMarkieren(d)}>
-                  als frei markieren
-                </button>
+                <>
+                  <TagesTermine d={d} termine={termine} />
+                  <span class="kopf-knoepfe">
+                    <button type="button" class="frei-knopf" title="Termin an diesem Tag eintragen" onClick={() => terminAnlegen(d)}>
+                      + Termin
+                    </button>
+                    <button type="button" class="frei-knopf" title="Diesen Tag als frei markieren (Feiertag, Ferien …)" onClick={() => freiMarkieren(d)}>
+                      frei
+                    </button>
+                  </span>
+                </>
               )}
             </div>
           ))}
@@ -161,9 +170,8 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
 
         <aside class="woche-seite">
           <WochenInfo sw={sw} mo={mo} periode={periode} wochen={wochen} />
-          <Wochenordner sw={sw} kw={kalenderwoche(mo)} periode={periode} />
-          <section class="karte kompakt">
-            <h2>Dateien SW {sw}</h2>
+          <Wochenordner sw={sw} kw={kalenderwoche(mo)} periode={periode}>
+            <span class="leise klein">Angeheftet</span>
             <Verknuepfungen
               zielTyp="Woche"
               zielId={wochenZeile ? String(wochenZeile.ID) : null}
@@ -174,11 +182,9 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
                 return String(z.ID);
               }}
               hochladenNach={`{jahr}/Schulwochen/Periode ${periode ?? 0}/SW ${sw} _ KW ${kalenderwoche(mo)}`}
-              leer="Präsentationen, Arbeitsblätter … für diese Woche."
+              leer="Dateien von woanders (z. B. Präsentationen aus „Material“)."
             />
-          </section>
-          <WochenTermine tage={tage} termine={termine} />
-          <Periodenuebersicht periode={periode} perioden={perioden} termine={termine} />
+          </Wochenordner>
         </aside>
       </div>
       )}
@@ -205,6 +211,7 @@ function StundenZelle(p: {
   const klassen = ["stundenzelle", p.pause && "pause", p.frei && "frei", p.heute && "heute", z.entfaellt && "entfaellt", z.markiert && !p.pause && "grau"]
     .filter(Boolean)
     .join(" ");
+  const [zeige, setZeige] = useState(false);
   if (p.offen) return <ZellEditor zelle={z} pause={p.pause} themen={p.themen} schliessen={p.schliessen} />;
   const ablegbar = !p.pause && !p.frei;
   return (
@@ -246,7 +253,20 @@ function StundenZelle(p: {
           {z.entfaellt && " – entfällt"}
         </span>
       )}
-      {p.thema && <span class="thema-name" title="Thema aus dem Wochenplan">{p.thema.thema}</span>}
+      {p.thema && (
+        <button
+          type="button"
+          class="thema-name"
+          title="Thema ansehen (Einführung, Aufgaben, Material)"
+          onClick={(e) => {
+            e.stopPropagation();
+            setZeige(true);
+          }}
+        >
+          {p.thema.thema}
+        </button>
+      )}
+      {zeige && p.thema && <ThemaFenster t={p.thema} fachName={p.fachName} schliessen={() => setZeige(false)} />}
       {z.text && (
         <span class="text">
           <Txt t={z.text} />
@@ -271,8 +291,15 @@ async function themaSetzen(z: Zelle, id: string | null) {
   }
 }
 
+const THEMEN_ZU = "p4d-themen-zu";
+
 function ThemenLeiste(p: { themen: Thema[]; stunden: Zeile[]; zurPlanung: () => void; schmal: boolean }) {
   const faecher = useFaecher();
+  const [zu, setZuRoh] = useState(() => localStorage.getItem(THEMEN_ZU) === "ja");
+  const setZu = (v: boolean) => {
+    localStorage.setItem(THEMEN_ZU, v ? "ja" : "nein"); // nur die Ansicht
+    setZuRoh(v);
+  };
   if (!p.themen.length) {
     return (
       <p class="themen-leiste leise klein">
@@ -280,34 +307,44 @@ function ThemenLeiste(p: { themen: Thema[]; stunden: Zeile[]; zurPlanung: () => 
       </p>
     );
   }
+  const offen = p.themen.filter((t) => !stundenMitThema(p.stunden, t.id).length).length;
   return (
-    <div class="themen-leiste" role="group" aria-label="Themen dieser Woche">
-      <span class="leise klein">{p.schmal ? "Themen – Stunde antippen zum Einteilen:" : "Themen – auf eine Stunde ziehen:"}</span>
-      {p.themen.map((t) => {
-        const n = stundenMitThema(p.stunden, t.id).length;
-        return (
-          <span
-            key={t.id}
-            class={"chip fach thema-chip" + (n ? "" : " offen")}
-            style={{ "--fach": fachFarbe(faecher.get(t.fach)) || "var(--linie)" }}
-            draggable={!p.schmal}
-            title={`${String(faecher.get(t.fach)?.Name ?? t.fach)} · Thema ${t.teil}${n ? ` · in ${n} Stunde${n === 1 ? "" : "n"}` : " · noch nicht eingeteilt"}`}
-            onDragStart={(e) => {
-              gezogen = t.id;
-              if (e.dataTransfer) {
-                e.dataTransfer.effectAllowed = "link";
-                e.dataTransfer.setData("text/plain", t.thema);
-              }
-            }}
-            onDragEnd={() => {
-              gezogen = null;
-            }}
-          >
-            {t.thema}
-            {n > 0 && <span class="leise"> ×{n}</span>}
-          </span>
-        );
-      })}
+    <div class={"themen-leiste" + (zu ? " zu" : "")} role="group" aria-label="Themen dieser Woche">
+      <button
+        type="button"
+        class="themen-schalter"
+        aria-expanded={!zu}
+        title={zu ? "Themen zeigen" : p.schmal ? "Stunde antippen zum Einteilen" : "Themen auf eine Stunde ziehen"}
+        onClick={() => setZu(!zu)}
+      >
+        {zu ? "▸" : "▾"} Themen{zu ? ` (${p.themen.length}${offen ? `, ${offen} offen` : ""})` : ""}
+      </button>
+      {!zu &&
+        p.themen.map((t) => {
+          const n = stundenMitThema(p.stunden, t.id).length;
+          return (
+            <span
+              key={t.id}
+              class={"chip fach thema-chip" + (n ? "" : " offen")}
+              style={{ "--fach": fachFarbe(faecher.get(t.fach)) || "var(--linie)" }}
+              draggable={!p.schmal}
+              title={`${String(faecher.get(t.fach)?.Name ?? t.fach)} · Thema ${t.teil}: ${t.thema}${n ? ` · in ${n} Stunde${n === 1 ? "" : "n"}` : " · noch nicht eingeteilt"}`}
+              onDragStart={(e) => {
+                gezogen = t.id;
+                if (e.dataTransfer) {
+                  e.dataTransfer.effectAllowed = "link";
+                  e.dataTransfer.setData("text/plain", t.thema);
+                }
+              }}
+              onDragEnd={() => {
+                gezogen = null;
+              }}
+            >
+              <span class="thema-fach">{t.fach}</span> {t.thema}
+              {n > 0 && <span class="leise"> ×{n}</span>}
+            </span>
+          );
+        })}
     </div>
   );
 }
@@ -411,6 +448,44 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; themen: Thema[]; schliess
   );
 }
 
+/** Kleines Fenster zu einem Thema: Einführung, Aufgaben, Notizen und angeheftetes Material. */
+function ThemaFenster(p: { t: Thema; fachName: string; schliessen: () => void }) {
+  useEffect(() => {
+    const taste = (e: KeyboardEvent) => e.key === "Escape" && p.schliessen();
+    window.addEventListener("keydown", taste);
+    return () => window.removeEventListener("keydown", taste);
+  }, []);
+  // direkt an <body>: sonst erbt das Fenster Position und Schrift der Stunden-Zelle
+  return createPortal(
+    <div
+      class="thema-fenster-hg"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) p.schliessen();
+      }}
+    >
+      <div class="karte thema-fenster" role="dialog" aria-label={`Thema ${p.t.thema}`} onClick={(e) => e.stopPropagation()}>
+        <div class="zeile zwischen">
+          <h3>
+            <span class="leise klein">{p.fachName} · Thema {p.t.teil}</span>
+            <br />
+            {p.t.thema}
+          </h3>
+          <button type="button" class="knopf klein-knopf leise-knopf" aria-label="Schließen" onClick={p.schliessen}>✕</button>
+        </div>
+        <ThemaDetails t={p.t} />
+        {!["Einfuehrung", "Aufgabe1", "Notizen"].some((f) => p.t.zeile[f]) && <p class="leise klein">Noch keine Einführung oder Aufgaben eingetragen.</p>}
+        <div class="zeile eng">
+          <span class="leise klein">Material:</span>
+          <Verknuepfungen zielTyp="Thema" zielId={p.t.id} kompakt />
+        </div>
+        <p class="leise klein">Bearbeiten unter „Planung“.</p>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function ThemaDetails({ t }: { t: Thema }) {
   const z = t.zeile;
   const feld = (f: string) => (z[f] ? zumBearbeiten(String(z[f])) : "");
@@ -451,7 +526,7 @@ function WochenInfo(p: { sw: number; mo: string; periode: number | null; wochen:
         rows={3}
         class="auto-hoehe"
         value={info}
-        placeholder="Termine, Hinweise, Fristen dieser Woche …"
+        placeholder="Hinweise zur Woche … (Termine direkt im Tageskopf mit „+ Termin“)"
         onInput={(e) => setInfo((e.target as HTMLTextAreaElement).value)}
         onBlur={() => void speichern().catch(() => undefined)}
       />
@@ -470,74 +545,46 @@ function WochenInfo(p: { sw: number; mo: string; periode: number | null; wochen:
   );
 }
 
-function WochenTermine(p: { tage: string[]; termine: Zeile[] }) {
-  const arten = useListe("TerminArt");
-  const [datum, setDatum] = useState(p.tage[0]);
-  const [zeit, setZeit] = useState("");
-  const [text, setText] = useState("");
-  const [art, setArt] = useState("Termin");
-  const textFeld = useRef<HTMLInputElement>(null);
-  useEffect(() => setDatum(p.tage[0]), [p.tage[0]]);
-
-  const von = p.tage[0];
-  const bis = plusTage(p.tage[4], 2);
-  const liste = p.termine.filter((t) => String(t.Datum) >= von && String(t.Datum) <= bis).sort((a, b) => String(a.Datum).localeCompare(String(b.Datum)));
-  const gebs = geburtstage(namensliste.value, von, bis);
-
-  const hinzufuegen = async (e: Event) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    await neu("planer", "Termine", [{ Datum: datum, Uhrzeit: zeit || null, Text: schuetzen(text.trim()), Art: art }]);
-    setText("");
-    setZeit("");
-  };
-
+/** Termine und Geburtstage eines Tages – klein im Tageskopf; „+ Termin“ legt einen an (z. B. „10:10 Probe“ oder „Frist: Elternbrief“). */
+function TagesTermine(p: { d: string; termine: Zeile[] }) {
+  const liste = p.termine
+    .filter((t) => String(t.Datum) === p.d && t.Art !== "Schulfrei")
+    .sort((a, b) => String(a.Uhrzeit ?? "").localeCompare(String(b.Uhrzeit ?? "")));
+  const gebs = geburtstage(namensliste.value, p.d, p.d);
   return (
-    <section class="karte kompakt">
-      <h2>Termine</h2>
-      <ul class="einfach termin-liste">
-        {liste.map((t) => (
-          <li key={String(t.ID)}>
-            <span class="datum">{mitWochentag(String(t.Datum))}</span>
-            <span>
-              {t.Uhrzeit ? <strong>{String(t.Uhrzeit)} </strong> : ""}
-              <Txt t={t.Text} /> {t.Art !== "Termin" && <span class="etikett">{String(t.Art)}</span>}
-            </span>
-            <Bestaetigen frage="Termin löschen?" onJa={() => void loeschen("planer", "Termine", t)}>
-              ✕
-            </Bestaetigen>
-          </li>
-        ))}
-        {gebs.map((g) => (
-          <li key={g.kuerzel}>
-            <span class="datum">{mitWochentag(g.datum)}</span>
-            <span>🎂 {kindName(g.kuerzel)}</span>
-          </li>
-        ))}
-        {!liste.length && !gebs.length && <li class="leise">Keine Termine.</li>}
-      </ul>
-      <form class="termin-form" onSubmit={hinzufuegen}>
-        <select value={datum} onChange={(e) => setDatum((e.target as HTMLSelectElement).value)} aria-label="Tag">
-          {p.tage.map((d) => (
-            <option key={d} value={d}>
-              {mitWochentag(d)}
-            </option>
-          ))}
-        </select>
-        <input type="time" value={zeit} onInput={(e) => setZeit((e.target as HTMLInputElement).value)} aria-label="Uhrzeit (optional)" />
-        <input ref={textFeld} class="ganz" type="text" placeholder="Neuer Termin …" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
-        <select value={art} onChange={(e) => setArt((e.target as HTMLSelectElement).value)} aria-label="Art">
-          {(arten.length ? arten : ["Termin", "Frist", "Schulfrei"]).map((a) => (
-            <option key={a}>{a}</option>
-          ))}
-        </select>
-        <span class="zeile eng rechts-buendig">
-          <LinkKnopf feld={textFeld} wert={text} setWert={setText} />
-          <button class="knopf haupt" type="submit" aria-label="Termin hinzufügen" title="Termin hinzufügen">+</button>
+    <div class="tag-termine">
+      {liste.map((t) => (
+        <span key={String(t.ID)} class={"tag-termin" + (t.Art === "Frist" ? " frist" : "")}>
+          {t.Uhrzeit ? <strong>{String(t.Uhrzeit)} </strong> : ""}
+          <Txt t={t.Text} />
+          {t.Art === "Frist" && " (Frist)"}
+          <Bestaetigen klasse="frei-weg" frage="Termin löschen?" onJa={() => void loeschen("planer", "Termine", t)}>✕</Bestaetigen>
         </span>
-      </form>
-    </section>
+      ))}
+      {gebs.map((g) => (
+        <span key={g.kuerzel} class="tag-termin">🎂 {kindName(g.kuerzel)}</span>
+      ))}
+    </div>
   );
+}
+
+function terminAnlegen(d: string) {
+  const roh = window.prompt(`Termin am ${mitWochentag(d)} – z. B. „10:10 Weihnachtsprobe“ oder „Frist: Elternbrief“:`, "");
+  if (!roh?.trim()) return;
+  let text = roh.trim();
+  let art = "Termin";
+  let zeit: string | null = null;
+  const f = /^frist:\s*/i.exec(text);
+  if (f) {
+    art = "Frist";
+    text = text.slice(f[0].length);
+  }
+  const z = /^(\d{1,2})[:.](\d{2})\s+/.exec(text);
+  if (z) {
+    zeit = `${z[1].padStart(2, "0")}:${z[2]}`;
+    text = text.slice(z[0].length);
+  }
+  void neu("planer", "Termine", [{ Datum: d, Uhrzeit: zeit, Text: schuetzen(text), Art: art }]).catch(() => undefined);
 }
 
 /** größte Schulwoche laut Perioden (sonst 40) */
@@ -641,25 +688,3 @@ function Jahresuebersicht(p: { sw: number; heuteSW: number; perioden: Zeile[]; w
   );
 }
 
-function Periodenuebersicht(p: { periode: number | null; perioden: Zeile[]; termine: Zeile[] }) {
-  const per = p.perioden.find((x) => Number(x.Nr) === p.periode);
-  if (!per) return null;
-  const von = montagDerSW(Number(per.SWVon));
-  const bis = plusTage(montagDerSW(Number(per.SWBis)), 6);
-  const liste = p.termine.filter((t) => String(t.Datum) >= von && String(t.Datum) <= bis).sort((a, b) => String(a.Datum).localeCompare(String(b.Datum)));
-  return (
-    <details class="karte kompakt">
-      <summary>
-        <strong>Periode {p.periode}</strong> <span class="leise">(SW {String(per.SWVon)}–{String(per.SWBis)}, {liste.length} Termine)</span>
-      </summary>
-      <ul class="einfach">
-        {liste.map((t) => (
-          <li key={String(t.ID)}>
-            <a href={link("woche", schulwoche(String(t.Datum)))}>SW {schulwoche(String(t.Datum))}</a>{" "}
-            <span class="datum">{mitWochentag(String(t.Datum))}</span> <Txt t={t.Text} />
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}

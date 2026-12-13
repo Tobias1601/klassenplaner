@@ -239,6 +239,12 @@ input[type="search"] { width: auto; min-width: 160px; }
 .beob.staerke { border-left-color: var(--staerke); }
 .beob.feld { border-left-color: var(--feld); }
 .beob p { margin: 0.35rem 0; }
+/* Beobachtung im Vordergrund, Tags dezent */
+.beob .beob-text { font-size: 1.02rem; line-height: 1.45; }
+.beob-kopf .etikett { font-size: 0.68rem; font-weight: 600; padding: 0.05rem 0.4rem; opacity: 0.85; }
+.beob-tags .chip { font-size: 0.7rem; padding: 0.02rem 0.4rem; background: transparent !important; color: var(--leise) !important;
+  border: 1px solid var(--linie) !important; border-left: 3px solid var(--tag, var(--linie)) !important; border-radius: 4px; }
+.beob-tags { gap: 0.25rem; opacity: 0.9; }
 .beob-kopf { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
 .staerke-text { border-left: 3px solid var(--staerke); padding-left: 0.4rem; }
 .feld-text { border-left: 3px solid var(--feld); padding-left: 0.4rem; }
@@ -444,7 +450,12 @@ textarea.auto-hoehe { resize: none; overflow: hidden; min-height: 4.5rem; }
 .tagesliste li.grau { background: var(--grund); color: var(--leise); border-left-color: var(--linie); }
 select.grau-wahl { background: var(--grund); color: var(--leise); }
 .stundenzelle .frei-text { font-weight: 600; text-transform: none; color: var(--text); opacity: 0.75; white-space: normal; overflow-wrap: anywhere; hyphens: auto; font-size: 0.85em; line-height: 1.2; }
-.kopfzelle .frei-knopf { display: block; margin: 0.15rem auto 0; font: inherit; font-size: 0.72rem; padding: 0.05rem 0.45rem; border-radius: 99px;
+.kopfzelle .kopf-knoepfe { display: flex; justify-content: center; gap: 0.25rem; }
+.tag-termine { display: flex; flex-direction: column; gap: 0.1rem; margin-top: 0.2rem; }
+.tag-termin { display: block; font-size: 0.72rem; font-weight: 500; line-height: 1.25; padding: 0.1rem 0.35rem; border-radius: 4px;
+  background: var(--akzent-weich); color: var(--text); text-align: left; overflow-wrap: anywhere; }
+.tag-termin.frist { background: var(--gelb); }
+.kopfzelle .frei-knopf { display: block; margin: 0.15rem 0 0; font: inherit; font-size: 0.72rem; padding: 0.05rem 0.45rem; border-radius: 99px;
   border: 1px dashed var(--linie); background: transparent; color: var(--leise); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
 .kopfzelle:hover .frei-knopf, .kopfzelle .frei-knopf:focus-visible { opacity: 1; }
 .frei-etikett { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -562,12 +573,22 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
 
 /* Woche: Stunden | Planung, Themen einteilen */
 .woche-ansicht { align-self: flex-start; }
-.themen-leiste { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0; }
+.themen-leiste { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin: 0 0 0.3rem; }
+.themen-leiste .thema-chip { font-size: 0.78rem; padding: 0.1rem 0.45rem; max-width: 14rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left-width: 4px; }
+.themen-leiste .thema-fach { font-weight: 700; font-size: 0.7rem; opacity: 0.75; }
+.themen-schalter { font: inherit; font-size: 0.78rem; color: var(--leise); background: none; border: 0; padding: 0.1rem 0.2rem; cursor: pointer; }
+.themen-schalter:hover { color: var(--text, inherit); }
 .thema-chip { cursor: grab; user-select: none; -webkit-user-select: none; }
 .thema-chip:active { cursor: grabbing; }
 .thema-chip.offen { border-style: dashed; border-left-style: solid; }
 .stundenzelle.ablage { outline: 3px dashed var(--akzent); outline-offset: -3px; background: var(--akzent-weich); }
-.stundenzelle .thema-name { font-size: 0.85rem; font-weight: 600; color: var(--akzent); overflow-wrap: anywhere; }
+.stundenzelle .thema-name { font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--akzent); overflow-wrap: anywhere; background: none; border: 0;
+  padding: 0; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.stundenzelle .thema-name:hover { text-decoration-style: solid; }
+.thema-fenster-hg { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.35); display: grid; place-items: center; padding: 1rem; cursor: default; }
+.thema-fenster { text-transform: none; letter-spacing: normal; width: min(28rem, 100%); max-height: 85vh; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; text-align: left; font-weight: normal; }
+.thema-fenster h3 { margin: 0; text-transform: none; letter-spacing: normal; font-size: 1.1rem; }
+.wp-material { margin-top: 0.2rem; flex-wrap: wrap; }
 .chip.knopf-chip.gewaehlt { background: var(--akzent-weich); border-color: var(--akzent); color: var(--akzent); font-weight: 600; }
 .chip.knopf-chip.leise { color: var(--leise); }
 .thema-details { background: var(--grund); border-radius: 6px; padding: 0.4rem 0.6rem; }

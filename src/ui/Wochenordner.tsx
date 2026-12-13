@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 /**
  * Wochenordner im OneDrive (wie früher in Google Drive): „Schulwochen-Ordner › Periode n › SW n _ KW m“.
  * Einmal den obersten Ordner wählen (Liste „Wochenordner“), dann findet die App jede Woche selbst,
@@ -54,7 +55,7 @@ export async function wochenSheetFinden(s: Speicher, wurzel: Ort, sw: number, pe
   return dateien.find((e) => istSW(e.name, sw)) ?? dateien[0] ?? null;
 }
 
-export function Wochenordner({ sw, kw, periode }: { sw: number; kw: number; periode: number | null }) {
+export function Wochenordner({ sw, kw, periode, children }: { sw: number; kw: number; periode: number | null; children?: ComponentChildren }) {
   const listen = useTabelle("einstellungen", "Listen");
   const gemerkt = (listen ?? []).find((l) => l.Liste === WOCHENORDNER_LISTE);
   const wurzel: Ort | null = gemerkt ? (([driveId, id, name]) => ({ driveId, id, name }))(String(gemerkt.Wert).split("\t")) : null;
@@ -156,7 +157,7 @@ export function Wochenordner({ sw, kw, periode }: { sw: number; kw: number; peri
   return (
     <section class="karte kompakt wochenordner">
       <div class="zeile">
-        <h2>Wochenordner</h2>
+        <h2>Material SW {sw}</h2>
         {ordner && <a class="knopf klein-knopf" href={ordner.webUrl} target="_blank" rel="noopener noreferrer" title="Im OneDrive öffnen">öffnen ↗</a>}
       </div>
       {!wurzel ? (
@@ -211,6 +212,7 @@ export function Wochenordner({ sw, kw, periode }: { sw: number; kw: number; peri
           <input ref={dateiFeld} type="file" multiple hidden onChange={(e) => void hochladen((e.target as HTMLInputElement).files)} />
         </>
       )}
+      {children && <div class="material-angeheftet">{children}</div>}
       {wurzel && (
         <button type="button" class="knopf klein-knopf leise-knopf" title={`Schulwochen-Ordner: ${wurzel.name}`} onClick={() => setWaehlen(true)}>
           anderer Schulwochen-Ordner …

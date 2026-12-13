@@ -258,7 +258,8 @@ export function Bestaetigen(p: { frage: string; onJa: () => void; children: Comp
 
 /** Bereich als farbiger Chip (D gelb, M rot, DOW blau …). */
 export function BereichChip({ name }: { name: string }) {
-  return <span class="chip" style={farbStil(themaFarbe(name))}>{name}</span>;
+  const f = themaFarbe(name);
+  return <span class="chip" style={{ ...farbStil(f), "--tag": f ?? "var(--linie)" }}>{name}</span>;
 }
 
 /** Stärke / Entwicklungsfeld als farbiges Etikett. */

@@ -28,6 +28,16 @@
     // Daten des Planers (z. B. Lernwörter der Woche) als window.P4D – gleich nach <head>, damit das Werkzeug sie beim Start sieht
     var html = d.html;
     var vor = "<script>window.P4D = " + JSON.stringify(d.daten || null).replace(/</g, "\\u003c") + ";<\/script>";
+    // Schriften aus dem Werkzeug-Ordner (z. B. Schulschrift) – wie installiert, ohne Installation
+    if (d.schriften && d.schriften.length) {
+      vor +=
+        "<script>(function(){var s=" + JSON.stringify(d.schriften).replace(/</g, "\\u003c") + ";" +
+        "if(!window.FontFace||!document.fonts)return;" +
+        "var l=s.map(function(x){try{var f=new FontFace(x.familie,'url('+x.url+')');document.fonts.add(f);return f.load().catch(function(){});}catch(e){}});" +
+        // danach neu zeichnen lassen, falls das Werkzeug das kann (z. B. Heft-Editor)
+        "Promise.all(l).then(function(){try{if(typeof fontStatus==='function')fontStatus();if(typeof relayoutAll==='function')relayoutAll();}catch(e){}});" +
+        "})();<\/script>";
+    }
     var kopf = /<head(\s[^>]*)?>/i;
     if (kopf.test(html)) html = html.replace(kopf, function (x) { return x + vor; });
     else html = html.replace(/^(\s*<!doctype[^>]*>)?/i, function (x) { return x + vor; });

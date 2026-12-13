@@ -7,6 +7,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { heute, schulwoche } from "../daten/datum";
 import { aendern, aktuell, neu, useTabelle, zumBearbeiten } from "../daten/store";
+import { base64, istSchrift, schriftFamilie, schriftFormat } from "../daten/schriften";
 import { istWerkzeug, neuesteVersionen, werkzeugName } from "../daten/werkzeuge";
 import type { DateiEintrag } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
@@ -18,6 +19,19 @@ type Ort = { driveId: string; id: string; name: string };
 
 /** geladene Werkzeuge: Datei-ID → Stand + HTML (nur im Arbeitsspeicher) */
 const GELADEN = new Map<string, { stand: string; html: string }>();
+
+/** Schriften aus dem Werkzeug-Ordner (oder „Schriften“ darin) für alle Werkzeuge – Datei-ID → Familie + data:-Adresse */
+const SCHRIFTEN = new Map<string, { stand: string; familie: string; url: string }>();
+
+async function schriftLaden(e: DateiEintrag): Promise<void> {
+  const stand = e.geaendert ?? "";
+  if (SCHRIFTEN.get(e.id)?.stand === stand) return;
+  const s = speicher.value;
+  if (!s) return;
+  const b = new Uint8Array(await (await s.dateiInhalt(e)).arrayBuffer());
+  const familie = schriftFamilie(b) ?? e.name.replace(/\.\w+$/, "");
+  SCHRIFTEN.set(e.id, { stand, familie, url: `data:${schriftFormat(e.name)};base64,${base64(b)}` });
+}
 
 /**
  * Die Werkzeuge laufen nicht unter der strengen Sicherheitsregel des Planers (sonst fehlen Stile und Skripte),
@@ -31,7 +45,7 @@ function kanalOeffnen() {
   kanal.onmessage = (e: MessageEvent) => {
     const id = (e.data as { bereit?: unknown } | null)?.bereit;
     const w = typeof id === "string" ? GELADEN.get(id) : undefined;
-    if (w) kanal!.postMessage({ id, html: w.html, daten: werkzeugDaten() });
+    if (w) kanal!.postMessage({ id, html: w.html, daten: werkzeugDaten(), schriften: [...SCHRIFTEN.values()].map(({ familie, url }) => ({ familie, url })) });
   };
 }
 
@@ -83,14 +97,23 @@ export function Werkzeuge() {
   const [dateien, setDateien] = useState<DateiEintrag[] | null>(null);
   const [bereit, setBereit] = useState<Record<string, boolean>>({});
   const [fehler, setFehler] = useState("");
+  const [schriftZahl, setSchriftZahl] = useState(SCHRIFTEN.size);
 
   const einlesen = async () => {
     const s = speicher.value;
     if (!s || !ort) return;
     setFehler("");
     try {
+      const alle = await s.dateienIn(ort);
       // mehrere Versionen (Timer v16, v17 …) → nur die neueste
-      const d = neuesteVersionen((await s.dateienIn(ort)).filter((e) => !e.ordner && istWerkzeug(e.name)));
+      const d = neuesteVersionen(alle.filter((e) => !e.ordner && istWerkzeug(e.name)));
+      // Schriften: im Ordner selbst oder in einem Unterordner „Schriften“/„Fonts“
+      const schriftOrdner = alle.filter((e) => e.ordner && /schrift|font/i.test(e.name));
+      const schriften = [
+        ...alle.filter((e) => !e.ordner && istSchrift(e.name)),
+        ...(await Promise.all(schriftOrdner.map((o) => s.dateienIn({ driveId: o.driveId, id: o.id, name: o.name }).catch(() => [])))).flat().filter((e) => !e.ordner && istSchrift(e.name)),
+      ];
+      void Promise.all(schriften.map((e) => schriftLaden(e).catch(() => undefined))).then(() => setSchriftZahl(SCHRIFTEN.size));
       setDateien(d);
       kanalOeffnen();
       for (const e of d) {
@@ -151,6 +174,11 @@ export function Werkzeuge() {
         </div>
       )}
       {ort && dateien && dateien.length > 0 && fehler && <p class="leise klein">{fehler}</p>}
+      {ort && schriftZahl > 0 && (
+        <p class="leise klein" title={[...SCHRIFTEN.values()].map((x) => x.familie).join(", ")}>
+          {schriftZahl} {schriftZahl === 1 ? "Schrift" : "Schriften"} aus dem Ordner – die Werkzeuge haben sie ohne Installation.
+        </p>
+      )}
       {ort && (
         <button type="button" class="knopf klein-knopf leise-knopf" title={`Werkzeug-Ordner: ${ort.name}`} onClick={() => setWaehlen(true)}>
           anderer Ordner …

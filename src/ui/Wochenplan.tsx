@@ -15,6 +15,7 @@ import { periodeVon } from "./planerLogik";
 import { wochenordnerWurzel, wochenSheetFinden } from "./Wochenordner";
 import { fachFarbe } from "./farben";
 import { useAutoHoehe, useFaecher } from "./gemeinsam";
+import { Verknuepfungen } from "./Verknuepfungen";
 
 export const TEILE = ["1", "2", "3", "Zusatz", "HÜ"] as const;
 export const TEIL_NAME: Record<string, string> = { "1": "Thema 1", "2": "Thema 2", "3": "Thema 3", Zusatz: "Zusatz", "HÜ": "Hausübung" };
@@ -154,6 +155,18 @@ function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil:
         ))}
       </ol>
       <Feld wert={w("Notizen")} platz="Notizen (Material, Kopien, Ideen …)" onSet={set("Notizen")} />
+      <div class="wp-material zeile eng">
+        <span class="leise klein">Material:</span>
+        <Verknuepfungen
+          zielTyp="Thema"
+          zielId={z ? String(z.ID) : null}
+          kompakt
+          sicherstellen={async () => {
+            const [n] = await neu("planer", "Wochenplan", [{ SW: sw, Fach: fach, Teil: teil }], true);
+            return String(n.ID);
+          }}
+        />
+      </div>
     </div>
   );
 }

@@ -17,7 +17,7 @@ const MIME: Record<string, string> = {
 };
 
 export function Verknuepfungen(p: {
-  zielTyp: "Woche" | "Stunde" | "Kind" | "Pruefung" | "Ergebnis" | "Aufgabe" | "Termin";
+  zielTyp: "Woche" | "Stunde" | "Kind" | "Pruefung" | "Ergebnis" | "Aufgabe" | "Termin" | "Thema";
   /** null = gibt es noch nicht; dann wird `sicherstellen` vor dem ersten Anheften aufgerufen */
   zielId: string | null;
   sicherstellen?: () => Promise<string>;
