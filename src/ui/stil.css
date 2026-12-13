@@ -579,6 +579,8 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
 /* Lernwörter (Planung Deutsch) */
 .lernwoerter .zeile { justify-content: space-between; flex-wrap: wrap; }
 .lw-einfuegen { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.3rem 0; }
+/* das Einfügefeld wächst nicht mit → scrollen und größer ziehen erlauben */
+.lw-einfuegen textarea.wp-feld { overflow: auto; resize: vertical; min-height: 8rem; max-height: 60vh; }
 .lw-liste { display: flex; flex-direction: column; gap: 0.25rem; }
 .lw-zeile { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) minmax(0, 2fr); gap: 0.35rem; align-items: start; }
 .lw-zeile .lw-nr { padding-top: 0.45rem; text-align: right; font-size: 0.85rem; }

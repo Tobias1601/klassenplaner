@@ -267,7 +267,7 @@ export class DemoSpeicher implements Speicher {
     const name = Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.name ?? "Werkzeug";
     const html = `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>${name}</title>` +
       `<body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><div><h1>${name}</h1><p>Demo-Werkzeug (erfunden)</p><pre id="p4d"></pre></div>` +
-      `<script>document.getElementById("p4d").textContent = JSON.stringify(window.P4D && window.P4D.lernwoerter, null, 1);</` + `script></body></html>`;
+      `<script>document.getElementById("p4d").textContent = JSON.stringify(window.P4D && { vorschlag: window.P4D.lernwoerter && window.P4D.lernwoerter.sw, wochen: (window.P4D.wochen || []).map(function (w) { return w.sw + ": " + w.liste.length + " Wörter"; }) }, null, 1);</` + `script></body></html>`;
     return new Blob([html], { type: "text/html" });
   }
 

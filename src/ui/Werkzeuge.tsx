@@ -7,7 +7,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { heute, schulwoche } from "../daten/datum";
 import { aendern, aktuell, neu, useTabelle, zumBearbeiten } from "../daten/store";
-import { istWerkzeug, werkzeugName } from "../daten/werkzeuge";
+import { istWerkzeug, neuesteVersionen, werkzeugName } from "../daten/werkzeuge";
 import type { DateiEintrag } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
 import { DateiWahl } from "./DateiWahl";
@@ -43,20 +43,21 @@ export function werkzeugDaten() {
   const datum = heute();
   const sw = schulwoche(datum);
   const alle = aktuell("planer", "Lernwoerter");
-  // Lernwörter dieser Woche – gibt es noch keine, die der letzten Woche davor
-  const lwSw = [...new Set(alle.map((z) => Number(z.SW)))].filter((w) => w > 0 && w <= sw).sort((a, b) => b - a)[0] ?? null;
+  const woche = (w: number) => ({
+    sw: w,
+    liste: lernwoerterDerWoche(alle, w).map((z) => ({ wort: zumBearbeiten(String(z.Wort ?? "")), satz: zumBearbeiten(String(z.Satz ?? "")) })),
+  });
+  const mitWoertern = [...new Set(alle.map((z) => Number(z.SW)))].filter((w) => w > 0).sort((a, b) => a - b);
+  // Vorschlag: Lernwörter dieser Woche – gibt es noch keine, die der letzten Woche davor
+  const lwSw = mitWoertern.filter((w) => w <= sw).pop() ?? null;
   return {
-    version: 1,
+    version: 2,
     quelle: "P4D Planer",
     datum,
     sw,
-    lernwoerter:
-      lwSw === null
-        ? null
-        : {
-            sw: lwSw,
-            liste: lernwoerterDerWoche(alle, lwSw).map((z) => ({ wort: zumBearbeiten(String(z.Wort ?? "")), satz: zumBearbeiten(String(z.Satz ?? "")) })),
-          },
+    lernwoerter: lwSw === null ? null : woche(lwSw),
+    /** alle Wochen mit Lernwörtern (aufsteigend) – zum Auswählen im Werkzeug */
+    wochen: mitWoertern.map(woche),
   };
 }
 
@@ -88,7 +89,8 @@ export function Werkzeuge() {
     if (!s || !ort) return;
     setFehler("");
     try {
-      const d = (await s.dateienIn(ort)).filter((e) => !e.ordner && istWerkzeug(e.name));
+      // mehrere Versionen (Timer v16, v17 …) → nur die neueste
+      const d = neuesteVersionen((await s.dateienIn(ort)).filter((e) => !e.ordner && istWerkzeug(e.name)));
       setDateien(d);
       kanalOeffnen();
       for (const e of d) {
