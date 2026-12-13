@@ -105,8 +105,10 @@ export function Werkzeuge() {
     setFehler("");
     try {
       const alle = await s.dateienIn(ort);
-      // mehrere Versionen (Timer v16, v17 …) → nur die neueste
-      const d = neuesteVersionen(alle.filter((e) => !e.ordner && istWerkzeug(e.name)));
+      // mehrere Versionen (Timer v16, v17 …) → nur die neueste, die nicht leer ist (OneDrive legt beim Sync manchmal leere Dateien an)
+      const kandidaten = alle.filter((e) => !e.ordner && istWerkzeug(e.name));
+      await Promise.all(kandidaten.map((e) => laden(e).catch(() => undefined)));
+      const d = neuesteVersionen(kandidaten.filter((e) => !GELADEN.has(e.id) || GELADEN.get(e.id)!.html.trim() !== ""));
       // Schriften: im Ordner selbst oder in einem Unterordner „Schriften“/„Fonts“
       const schriftOrdner = alle.filter((e) => e.ordner && /schrift|font/i.test(e.name));
       const schriften = [
