@@ -247,3 +247,21 @@ erneut erzeugen mit:
 ```bash
 .venv/bin/python werkzeuge/beispieldaten.py
 ```
+
+
+## Verknüpfungen über einen Pfad (z. B. von einem Chat in Excel eingetragen)
+
+Im Blatt „Verknuepfungen“ reichen `ZielTyp`, `ZielID`, `Pfad`, `Name`, `Titel`; `DriveItemId`, `MimeTyp` und `Url` bleiben leer.
+Die App sucht die Datei beim Start und beim Anzeigen und trägt `DriveItemId`, `MimeTyp` und `Url` (`od:{driveId}/{itemId}`) selbst ein, `GeaendertVon` = „App“.
+
+- `Pfad` ist relativ zum **Datenordner** (dem Ordner, den die App in den Einstellungen als Datenordner zeigt; dort liegt die Namensliste).
+- Ohne führenden Ordnernamen, Trenner „/“, Namen genau wie im OneDrive, z. B.
+  `Schul-_Kalenderwochen/Periode 2/SW 14 _ KW 51/SW14_Mathematik.pptx`
+- Toleriert: „\“ statt „/“, führendes „/“, Groß-/Kleinschreibung, ein vorangestellter Datenordner-Name und alte Google-Namen mit „/“ statt „_“
+  (`Schul-/Kalenderwochen/…/SW 14 / KW 51/…`).
+- Nicht gefunden → in der App „⚠ nicht gefunden – nochmal“ beim Thema; die Zeile bleibt unverändert.
+
+## „Aus Chat einfügen“ (Woche › Planung)
+
+Anleitung kopieren → im Chat einfügen → JSON-Antwort einfügen → Prüfen (Vorschau, Warnungen) → Übernehmen (ein Schritt, rückgängig machbar).
+Format und Regeln: `src/daten/chatImport.ts` (`chatAnleitung`). Vorhandene Themen/Stunden werden ergänzt statt doppelt angelegt, Lernwörter der Woche ersetzt.

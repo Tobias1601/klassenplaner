@@ -213,6 +213,15 @@ export class DemoSpeicher implements Speicher {
     this.liste(d, t).splice(this.index(d, t, alt), 1);
   }
 
+  async dateiAusPfad(pfad: string): Promise<DateiEintrag | null> {
+    // Demo: jede Datei „gibt es“, außer der Name enthält „fehlt“
+    const name = pfad.replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? "";
+    if (!/\.\w{2,5}$/.test(name) || /fehlt/i.test(name)) return null;
+    let h = 0;
+    for (const c of pfad) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return { id: `demo-pfad-${h.toString(36)}`, driveId: "demo", name, webUrl: `https://beispiel.sharepoint.com/demo/${encodeURIComponent(name)}`, ordner: false };
+  }
+
   async freigaben(): Promise<FreigabeOrt[]> {
     // erfundene Freigaben zum Ausprobieren (eine davon zu weit: Link für die ganze Organisation)
     return [
@@ -290,6 +299,7 @@ export class DemoSpeicher implements Speicher {
 
   async dateiAdresse(o: { driveId: string; id: string }): Promise<string | null> {
     await new Promise((r) => setTimeout(r, 120));
+    if (o.id.startsWith("demo-pfad-")) return `https://beispiel.sharepoint.com/demo/${o.id}`;
     return Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.webUrl ?? null;
   }
 

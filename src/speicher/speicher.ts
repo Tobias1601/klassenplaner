@@ -61,6 +61,11 @@ export interface Speicher {
   dateiZuAdresse(url: string): Promise<{ driveId: string; id: string } | null>;
   /** Liest alle Blätter einer (alten) Excel-Mappe nur lesend – für den Import. */
   blaetterLesen(datei: DateiEintrag): Promise<Blatt[]>;
+  /**
+   * Datei über einen Pfad relativ zum Datenordner finden (z. B. „Schul-_Kalenderwochen/Periode 2/SW 14 _ KW 51/x.pptx“).
+   * Tolerant bei Trennern und Schreibweise (s. pfadSuche.ts); null = nicht gefunden.
+   */
+  dateiAusPfad(pfad: string): Promise<DateiEintrag | null>;
   /** Wer hat Zugriff auf den Datenordner und die App-Dateien (Freigaben im OneDrive)? */
   freigaben(): Promise<FreigabeOrt[]>;
   /** Sitzungen schließen, Zwischenspeicher leeren */

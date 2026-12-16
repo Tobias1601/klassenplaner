@@ -16,6 +16,7 @@ import { wochenordnerWurzel, wochenSheetFinden } from "./Wochenordner";
 import { fachFarbe } from "./farben";
 import { useAutoHoehe, useFaecher } from "./gemeinsam";
 import { Verknuepfungen } from "./Verknuepfungen";
+import { ChatEinfuegen } from "./ChatEinfuegen";
 
 export const TEILE = ["1", "2", "3", "Zusatz", "HÜ"] as const;
 export const TEIL_NAME: Record<string, string> = { "1": "Thema 1", "2": "Thema 2", "3": "Thema 3", Zusatz: "Zusatz", "HÜ": "Hausübung" };
@@ -84,6 +85,7 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
           </button>
         )}
         <AusSheet sw={sw} />
+        <ChatEinfuegen sw={sw} />
         {weitere.length > 0 && (
           <select class="klein" value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) setExtra([...extra, v]); }} aria-label="Fach hinzufügen">
             <option value="">+ Fach</option>

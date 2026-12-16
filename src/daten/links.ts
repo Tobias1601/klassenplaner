@@ -73,6 +73,18 @@ export function dateiArt(nameOderUrl: string): DateiArt {
   return "web";
 }
 
+const MIME: Partial<Record<DateiArt, string>> = {
+  pdf: "application/pdf",
+  praesentation: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  dokument: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  tabelle: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
+/** MIME-Typ aus dem Dateinamen (nur die gängigen Office-/PDF-Arten), sonst null */
+export function mimeTyp(name: string): string | null {
+  return MIME[dateiArt(name)] ?? null;
+}
+
 /** Zieht alle Links aus einem Text (z. B. für eine Übersicht). */
 export function linksIn(s: string): { titel: string; url: string }[] {
   return zerlegen(s).flatMap((t) => (t.art === "link" ? [{ titel: t.titel, url: t.url }] : []));

@@ -2,19 +2,14 @@
  * Dateien, die an etwas hängen (Woche, Kind, Aufgabe …) – Tabelle „Verknuepfungen“.
  * Ersetzt „Links der Woche“ (Spalte J im Planer) und das Blatt „PDF-Links“.
  */
-import { useState } from "preact/hooks";
-import { dateiArt, odAdresse } from "../daten/links";
+import { useEffect, useState } from "preact/hooks";
+import { brauchtAufloesen, nichtGefunden, nochmalVersuchen, pfadLinksAufloesen } from "./pfadLinks";
+import { mimeTyp, odAdresse } from "../daten/links";
 import { loeschen, neu, schuetzen, useTabelle } from "../daten/store";
 import type { DateiEintrag } from "../speicher/speicher";
 import { DateiWahl } from "./DateiWahl";
 import { DateiLink } from "./gemeinsam";
 
-const MIME: Record<string, string> = {
-  pdf: "application/pdf",
-  praesentation: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  dokument: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  tabelle: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-};
 
 export function Verknuepfungen(p: {
   zielTyp: "Woche" | "Stunde" | "Kind" | "Pruefung" | "Ergebnis" | "Aufgabe" | "Termin" | "Thema";
@@ -31,6 +26,22 @@ export function Verknuepfungen(p: {
   const alle = useTabelle("verknuepfungen", "Verknuepfungen");
   const [waehlen, setWaehlen] = useState(false);
   const meine = (alle ?? []).filter((v) => v.ZielTyp === p.zielTyp && p.zielId && String(v.ZielID) === p.zielId);
+  // Einträge nur mit Pfad (z. B. vom Chat in Excel eingetragen) → Datei suchen und Adresse ergänzen
+  const offen = meine.some(brauchtAufloesen);
+  useEffect(() => {
+    if (offen) void pfadLinksAufloesen();
+  }, [offen]);
+  const fehltHinweis = (v: (typeof meine)[number]) =>
+    brauchtAufloesen(v) ? (
+      <span class="leise klein pfad-offen" title={`Pfad: ${String(v.Pfad)}`}>
+        {String(v.Titel || v.Name || "Datei")}{" "}
+        {nichtGefunden(v) ? (
+          <button type="button" class="link" onClick={() => { nochmalVersuchen(v); void pfadLinksAufloesen(); }}>⚠ nicht gefunden – nochmal</button>
+        ) : (
+          "… wird gesucht"
+        )}
+      </span>
+    ) : null;
 
   const anheften = async (titel: string, url: string, e?: DateiEintrag) => {
     setWaehlen(false);
@@ -43,7 +54,7 @@ export function Verknuepfungen(p: {
           DriveItemId: e?.id ?? null,
           Name: schuetzen(e?.name ?? titel),
           Pfad: null,
-          MimeTyp: MIME[dateiArt(e?.name ?? url)] ?? null,
+          MimeTyp: mimeTyp(e?.name ?? url),
           Titel: schuetzen(titel.replace(/\.\w{2,5}$/, "")),
           // OneDrive-Datei: nur die Kennung, keine Adresse mit Pfad/Dateinamen
           Url: e?.driveId ? odAdresse(e) : url,
@@ -58,7 +69,7 @@ export function Verknuepfungen(p: {
     if (!meine.length) return null;
     return (
       <span class="verknuepfungen-kompakt">
-        {meine.filter((v) => v.Url).map((v) => <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} />)}
+        {meine.map((v) => (v.Url ? <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} /> : <span key={String(v.ID)}>{fehltHinweis(v)}</span>))}
       </span>
     );
   }
@@ -67,7 +78,7 @@ export function Verknuepfungen(p: {
     return (
       <span class="verknuepfungen-kompakt">
         {meine.map((v) =>
-          v.Url ? <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} /> : null,
+          v.Url ? <DateiLink key={String(v.ID)} titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} /> : <span key={String(v.ID)}>{fehltHinweis(v)}</span>,
         )}
         <button
           type="button"
@@ -109,7 +120,7 @@ export function Verknuepfungen(p: {
               {v.Url ? (
                 <DateiLink titel={String(v.Titel || v.Name)} name={String(v.Name ?? "")} url={String(v.Url)} />
               ) : (
-                <span class="leise" title="Ohne Adresse – bitte neu anheften">{String(v.Titel || v.Name)}</span>
+                fehltHinweis(v) ?? <span class="leise" title="Ohne Adresse – bitte neu anheften">{String(v.Titel || v.Name)}</span>
               )}
               <button
                 type="button"

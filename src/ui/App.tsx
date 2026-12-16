@@ -22,6 +22,7 @@ import { Import } from "./ansichten/Import";
 import { LinksUmziehen } from "./ansichten/LinksUmziehen";
 import { Aemter } from "./ansichten/Aemter";
 import { Gespraech } from "./ansichten/Gespraech";
+import { pfadLinksAufloesen } from "./pfadLinks";
 
 const NAV: [string, string][] = [
   ["heute", "Heute"],
@@ -100,6 +101,13 @@ export function App() {
     window.addEventListener("keydown", taste);
     return () => window.removeEventListener("keydown", taste);
   }, []);
+
+  // Verknüpfungen, die nur einen Pfad haben (z. B. vom Chat in Excel eingetragen), gleich nach dem Start auflösen
+  useEffect(() => {
+    if (phase.value !== "bereit") return;
+    const t = window.setTimeout(() => void pfadLinksAufloesen().catch(() => undefined), 2500);
+    return () => window.clearTimeout(t);
+  }, [phase.value]);
 
   // Namen nach einer Weile ohne Bedienung ausblenden (z. B. Laptop offen im Klassenzimmer)
   useEffect(() => {

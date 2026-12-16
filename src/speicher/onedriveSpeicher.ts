@@ -6,6 +6,7 @@ import { DATEIEN, ORDNER, datei, dateiPfade, mitJahr, tabelle, type DateiSchlues
 import type { Blatt } from "../import/blatt";
 import { xlsxLesen } from "../import/xlsxLesen";
 import type { Datenordner } from "./datenordner";
+import { pfadSuchen, pfadTeile, vergleichsName } from "../daten/pfadSuche";
 import { mitMeta, sortiert, type DateiEintrag, type Freigabe, type FreigabeOrt, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
 
 function eintrag(x: DriveItem): DateiEintrag | null {
@@ -275,6 +276,33 @@ export class OneDriveSpeicher implements Speicher {
     if (typeof id !== "string" || !id) throw new KonfliktFehler("Eintrag ohne ID kann nicht gelöscht werden.");
     const m = await this.mappe(schluessel);
     await m.loeschen(schema, id, (alt.GeaendertAm as string | null) ?? null);
+  }
+
+  async dateiAusPfad(pfad: string): Promise<DateiEintrag | null> {
+    const d = await this.sicher();
+    let teile = pfadTeile(pfad);
+    // „P4D-Planer/…“: führenden Datenordner-Namen weglassen
+    if (teile.length > 1 && vergleichsName(teile[0]) === vergleichsName(this.wurzelName)) teile = teile.slice(1);
+    if (!teile.length) return null;
+    const versuche = this.jahr && vergleichsName(teile[0]) !== vergleichsName(this.jahr) ? [teile, [this.jahr, ...teile]] : [teile];
+    for (const t of versuche) {
+      // 1. genau so, wie er dasteht (ein Aufruf)
+      const genau = await d.element(t.join("/")).catch(() => null);
+      if (genau && !genau.folder && !genau.remoteItem?.folder) return eintrag(genau);
+      // 2. tolerant: Ordner für Ordner vergleichen
+      const inhalt = new Map<string, DriveItem[]>();
+      const kinder = async (k: DriveItem | null) => {
+        const adresse = k ? d.elementAdresse(k.id) : d.adresse("");
+        if (!inhalt.has(adresse)) {
+          const r = await this.g.json<{ value: DriveItem[] }>(adresse + "/children?$top=500");
+          inhalt.set(adresse, r.value);
+        }
+        return inhalt.get(adresse)!.map((x) => Object.assign(x, { ordner: !!x.folder }));
+      };
+      const f = await pfadSuchen(t, kinder).catch(() => null);
+      if (f) return eintrag(f);
+    }
+    return null;
   }
 
   async freigaben(): Promise<FreigabeOrt[]> {
