@@ -23,6 +23,7 @@ export function Sitzplan() {
   const regelZeilen = useTabelle("organisation", "Sitzregeln");
   const [wahl, setWahl] = useState<string | null>(null);
   const [ziehe, setZiehe] = useState<string | null>(null);
+  const [zieheTisch, setZieheTisch] = useState<string | null>(null);
   const [mischt, setMischt] = useState(false);
   if (!plaene || !plaetze || !regelZeilen) return <Laden />;
   const regeln = regelZeilen.map(regelAus);
@@ -85,6 +86,46 @@ export function Sitzplan() {
     if (letzter.Kind && !window.confirm(`Auf dem Platz sitzt ${kindName(String(letzter.Kind))}. Trotzdem entfernen?`)) return;
     if (liste.length === 1 && !window.confirm(`${g} ganz entfernen?`)) return;
     await loeschen("organisation", "Sitzplaetze", letzter);
+  };
+
+  /** Alle Kinder zweier Tische tauschen (Platz für Platz). Hat ein Tisch zu wenig Plätze, kommen welche dazu. */
+  const tischeTauschen = async (a: string, b: string) => {
+    if (!plan || a === b) return;
+    const pa = plaetzeVon(a);
+    const pb = plaetzeVon(b);
+    const ka = pa.map((x) => (x.Kind ? String(x.Kind) : null));
+    const kb = pb.map((x) => (x.Kind ? String(x.Kind) : null));
+    const belegen = async (g: string, liste: Zeile[], kinderNeu: (string | null)[]) => {
+      const ohneLeereAmEnde = [...kinderNeu];
+      while (ohneLeereAmEnde.length > liste.length && !ohneLeereAmEnde[ohneLeereAmEnde.length - 1]) ohneLeereAmEnde.pop();
+      for (let i = 0; i < Math.max(liste.length, ohneLeereAmEnde.length); i++) {
+        const kz = ohneLeereAmEnde[i] ?? null;
+        const z = liste[i];
+        if (z) {
+          if ((z.Kind ?? null) !== kz) await aendern("organisation", "Sitzplaetze", z, { Kind: kz }, true);
+        } else {
+          const max = Math.max(0, ...liste.map((x) => Number(x.Platz)));
+          await neu("organisation", "Sitzplaetze", [{ PlanID: plan.ID, Gruppe: g, Platz: max + 1 + (i - liste.length), Kind: kz }], true);
+        }
+      }
+    };
+    await alsEinSchritt(`${a} und ${b} getauscht`, async () => {
+      await belegen(a, pa, kb);
+      await belegen(b, pb, ka);
+    });
+    melden("ok", `Kinder von ${a} und ${b} getauscht.`);
+  };
+
+  /** Tisch umbenennen (auch in Sitzregeln „nicht an diesen Tischen“). */
+  const tischUmbenennen = async (g: string) => {
+    const name = window.prompt("Neuer Name für den Tisch:", g)?.trim();
+    if (!name || name === g) return;
+    if (gruppen.includes(name)) return melden("fehler", `„${name}“ gibt es in diesem Plan schon – zum Tauschen „⇄“ nehmen.`);
+    await alsEinSchritt(`${g} umbenannt`, async () => {
+      for (const x of plaetzeVon(g)) await aendern("organisation", "Sitzplaetze", x, { Gruppe: name }, true);
+      for (const r of regelZeilen.filter((r) => r.Art === "tisch" && teile(r.Gruppen).includes(g)))
+        await aendern("organisation", "Sitzregeln", r, { Gruppen: teile(r.Gruppen).map((x) => (x === g ? name : x)).join("; ") }, true);
+    });
   };
 
   /** Kinder im angezeigten Plan zufällig neu verteilen – Regeln einhalten, möglichst neue Plätze und Nachbarn. */
@@ -160,7 +201,7 @@ export function Sitzplan() {
         <p>Noch kein Sitzplan. <button class="link" onClick={() => void neuerPlan()}>Jetzt anlegen</button></p>
       ) : (
         <>
-          <p class="leise klein nicht-drucken">Kind auf einen Platz ziehen oder Platz anklicken und Kind wählen. Sitzt dort schon jemand, wird getauscht.</p>
+          <p class="leise klein nicht-drucken">Kind auf einen Platz ziehen oder Platz anklicken und Kind wählen. Sitzt dort schon jemand, wird getauscht. Ganze Tische: „⇄ tauschen“ oder den Tischnamen auf einen anderen Tisch ziehen; Namen anklicken zum Umbenennen.</p>
           {(() => {
             const v = regelVerstoesse(belegungAus(meine), regeln);
             return v.length > 0 ? (
@@ -173,9 +214,30 @@ export function Sitzplan() {
           <div class="tische" style={{ gridTemplateRows: `repeat(${Math.min(2, gruppen.length)}, auto)` }}>
             {gruppen.map((g) => (
               <div key={g} class="tisch">
-                <div class="tisch-name">
-                  {g} <span class="leise klein">· {plaetzeVon(g).length} Plätze</span>
+                <div
+                  class={"tisch-name" + (zieheTisch && zieheTisch !== g ? " tisch-ziel" : "")}
+                  draggable
+                  title="Ziehen und auf einen anderen Tisch fallen lassen: alle Kinder tauschen"
+                  onDragStart={(e) => { e.stopPropagation(); setZieheTisch(g); }}
+                  onDragEnd={() => setZieheTisch(null)}
+                  onDragOver={(e) => { if (zieheTisch) e.preventDefault(); }}
+                  onDrop={(e) => { e.preventDefault(); if (zieheTisch) void tischeTauschen(zieheTisch, g).catch(() => undefined); setZieheTisch(null); }}
+                >
+                  <button type="button" class="link tisch-titel" title="Tisch umbenennen" onClick={() => void tischUmbenennen(g).catch(() => undefined)}>{g}</button>{" "}
+                  <span class="leise klein">· {plaetzeVon(g).length} Plätze</span>
                   <span class="rechts nicht-drucken">
+                    {gruppen.length > 1 && (
+                      <select
+                        class="klein tisch-tausch"
+                        value=""
+                        title="Alle Kinder dieses Tisches mit einem anderen Tisch tauschen"
+                        aria-label={`${g} tauschen mit`}
+                        onChange={(e) => { const z = (e.target as HTMLSelectElement).value; (e.target as HTMLSelectElement).value = ""; if (z) void tischeTauschen(g, z).catch(() => undefined); }}
+                      >
+                        <option value="">⇄ tauschen</option>
+                        {gruppen.filter((x) => x !== g).map((x) => <option key={x} value={x}>mit {x}</option>)}
+                      </select>
+                    )}
                     <button type="button" class="knopf klein-knopf" title="Platz entfernen" onClick={() => void platzWeg(g).catch(() => undefined)}>−</button>
                     <button type="button" class="knopf klein-knopf" title="Platz hinzufügen" onClick={() => void platzDazu(g).catch(() => undefined)}>+</button>
                   </span>
