@@ -61,8 +61,29 @@ export interface Speicher {
   dateiZuAdresse(url: string): Promise<{ driveId: string; id: string } | null>;
   /** Liest alle Blätter einer (alten) Excel-Mappe nur lesend – für den Import. */
   blaetterLesen(datei: DateiEintrag): Promise<Blatt[]>;
+  /** Wer hat Zugriff auf den Datenordner und die App-Dateien (Freigaben im OneDrive)? */
+  freigaben(): Promise<FreigabeOrt[]>;
   /** Sitzungen schließen, Zwischenspeicher leeren */
   beenden(): Promise<void>;
+}
+
+export interface Freigabe {
+  /** Person (Anzeigename, E-Mail) oder Link */
+  art: "person" | "link";
+  name: string;
+  email: string;
+  /** „lesen“ oder „bearbeiten“; „besitz“ = Besitzer:in */
+  rolle: "lesen" | "bearbeiten" | "besitz";
+  /** nur bei Links: wer den Link benutzen kann */
+  reichweite?: "alle" | "organisation" | "bestimmte";
+  /** vom übergeordneten Ordner geerbt */
+  geerbt: boolean;
+}
+
+export interface FreigabeOrt {
+  /** „Datenordner“ oder Dateiname */
+  ort: string;
+  freigaben: Freigabe[];
 }
 
 export function zeitstempel(): string {

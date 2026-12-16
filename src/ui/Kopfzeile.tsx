@@ -1,7 +1,7 @@
 import { abmelden } from "../auth/anmeldung";
 import { demoBeenden } from "../start";
 import { rueckgaengig, verlauf } from "../daten/store";
-import { allesVerwerfen, hell, klarnamen, kontoName, phase, speicher } from "../zustand";
+import { allesVerwerfen, beamer, hell, klarnamen, kontoName, phase, speicher } from "../zustand";
 import { link } from "./route";
 import { Symbol } from "./symbole";
 
@@ -34,11 +34,26 @@ export function Kopfzeile() {
             <span class="nur-breit">Rückgängig</span>
           </button>
         )}
+        {phase.value === "bereit" && (
+          <button
+            type="button"
+            class={"symbolknopf" + (beamer.value ? " an beamer-an" : "")}
+            onClick={() => (beamer.value = !beamer.value)}
+            aria-pressed={beamer.value}
+            title={beamer.value ? "Beamer-Modus beenden" : "Beamer-Modus: Namen aus, Beobachtungen, Leistungen usw. ausgeblendet"}
+          >
+            <Symbol name="praesentation" />
+            <span class="nur-breit">{beamer.value ? "Beamer an" : "Beamer"}</span>
+          </button>
+        )}
         {angemeldet && (
           <button
             type="button"
             class={"symbolknopf" + (klarnamen.value ? "" : " an")}
-            onClick={() => (klarnamen.value = !klarnamen.value)}
+            onClick={() => {
+              if (beamer.value && !klarnamen.value && !window.confirm("Beamer-Modus ist an. Namen trotzdem zeigen?")) return;
+              klarnamen.value = !klarnamen.value;
+            }}
             aria-pressed={!klarnamen.value}
             title={klarnamen.value ? "Namen ausblenden, nur Kürzel zeigen (Alt+K)" : "Namen wieder zeigen (Alt+K)"}
           >

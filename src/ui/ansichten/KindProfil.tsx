@@ -63,6 +63,7 @@ function Profil({ kz }: { kz: string }) {
           {i > 0 && <a class="knopf" href={link("kind", kinder[i - 1].kuerzel)}>←</a>}
           {i >= 0 && i < kinder.length - 1 && <a class="knopf" href={link("kind", kinder[i + 1].kuerzel)}>→</a>}
           <a class="knopf" href={link("zeugnis", kz)}>Zeugnis</a>
+          <a class="knopf" href={link("gespraech", kz)}>Elterngespräch</a>
         </>
       }
     >

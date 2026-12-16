@@ -160,6 +160,11 @@ export const DATEIEN: DateiSchema[] = [
       t("Aufgaben", "ID, Erledigt:bool, Prioritaet, Wer, Aufgabe, Beschreibung, Faellig:datum, Immer:bool, ErledigtAm:datum"),
       t("Sitzplaene", "ID, Titel, GueltigAb:datum"),
       t("Sitzplaetze", "ID, PlanID, Gruppe, Platz:zahl, Kind"),
+      // Sitzplan-Regeln: Art „nachbar“ (nicht nebeneinander), „gruppe“ (nicht am selben Tisch), „tisch“ (nicht an diesen Tischen)
+      t("Sitzregeln", "ID, Art, Kinder, Gruppen, Notiz"),
+      // Ämter/Dienste: was es gibt (Ohne = Kinder, die das Amt nicht übernehmen) und wer in welcher Schulwoche dran ist
+      t("Aemter", "ID, Name, Anzahl:zahl, Ohne, Reihenfolge:zahl, Aktiv:bool"),
+      t("Dienste", "ID, SW:zahl, AmtID, Kinder"),
     ],
   },
   {

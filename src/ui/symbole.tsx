@@ -25,6 +25,8 @@ const PFADE: Record<string, string> = {
   hochladen: "M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
   suchen: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM21 21l-5-5",
   zu: "M6 6l12 12M18 6 6 18",
+  menue: "M4 6h16M4 12h16M4 18h16",
+  aemter: "M12 2l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 16.8 6.1 20l1.3-6.6L2.5 8.9l6.6-.8L12 2Z",
   einstellungen: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
 };
 

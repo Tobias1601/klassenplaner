@@ -65,7 +65,14 @@ h3 { font-size: 0.8rem; margin: 1rem 0 0.4rem; color: var(--leise); font-weight:
 .symbolknopf:hover { background: var(--flaeche-2); color: var(--text); }
 .symbolknopf.an { color: var(--akzent); }
 .symbol { width: 20px; height: 20px; flex-shrink: 0; }
-@media (max-width: 640px) { .symbolknopf .nur-breit { display: none; } }
+@media (max-width: 640px) {
+  .symbolknopf .nur-breit { display: none; }
+  /* Handy: Kopfzeile ohne „Planer“-Schriftzug, Knöpfe enger, damit alles Platz hat */
+  .kopf { padding: 0 0.6rem; gap: 0.4rem; }
+  .marke > span:not(.logo):not(.etikett) { display: none; }
+  .kopf-rechts { gap: 0; }
+  .symbolknopf { min-width: 38px; padding: 0 0.35rem; }
+}
 
 .inhalt { flex: 1; min-width: 0; padding: 1.2rem 1.4rem 4rem; }
 .inhalt.schmal { max-width: 1100px; margin: 0 auto; }
@@ -148,9 +155,16 @@ textarea, input[type="text"], input[type="search"], input[type="date"], input[ty
 @media (max-width: 900px) {
   .rahmen { flex-direction: column; align-items: stretch; }
   .inhalt { width: 100%; padding: 0.9rem 0.8rem 4rem; }
-  .navi { position: sticky; top: 56px; z-index: 4; flex-direction: row; width: 100%; height: auto; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--linie); padding: 0.4rem; }
-  .navi a { white-space: nowrap; }
+  /* Handy/Tablet: Knopf mit drei Strichen, darunter alle Bereiche untereinander */
+  .menue-knopf { display: flex; position: sticky; top: 56px; z-index: 5; }
+  .navi { display: none; position: sticky; top: calc(56px + 2.9rem); z-index: 5; width: 100%; height: auto; max-height: calc(100vh - 56px - 2.9rem);
+    border-right: 0; border-bottom: 1px solid var(--linie); padding: 0.4rem 0.6rem 0.8rem; box-shadow: 0 8px 20px rgba(0,0,0,0.25); }
+  .navi.offen { display: flex; }
+  .navi a { padding: 0.75rem 0.9rem; font-size: 1.02rem; }
 }
+.menue-knopf { display: none; align-items: center; gap: 0.6rem; width: 100%; padding: 0.7rem 1rem; font: inherit; font-weight: 600;
+  background: var(--flaeche); color: var(--text); border: 0; border-bottom: 1px solid var(--linie); cursor: pointer; text-align: left; }
+@media (max-width: 900px) { .menue-knopf { display: flex; } }
 a { color: var(--akzent); }
 .seite { max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.2rem; }
 .seiten-kopf { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
@@ -614,3 +628,27 @@ select.grau-wahl { background: var(--grund); color: var(--leise); }
 .nc-liste li { padding: 0.15rem 0; border-bottom: 1px solid var(--linie, rgba(127,127,127,0.2)); overflow-wrap: anywhere; }
 .nc-wahl li { display: grid; gap: 0.25rem; padding: 0.4rem 0; }
 .nc-wahl .zeile { flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- Ämter, Lücken, Datenschutz, Sitzplan-Regeln, Elterngespräch */
+.aemter-liste { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.aemter-liste li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; padding: 0.45rem 0.6rem; border: 1px solid var(--linie); border-radius: 8px; }
+.aemter-liste li > strong { min-width: 9rem; }
+.aemter-liste li.aus { opacity: 0.55; }
+.amt-name { flex: 1 1 10rem; min-width: 8rem; font-weight: 600; }
+.zahl-feld { width: 4rem; }
+.amt-ausnahmen { flex-basis: 100%; }
+.klein-wahl { font-size: 0.8rem; padding: 0.1rem 0.3rem; font-weight: 400; }
+.hinweis-karte { border-left: 4px solid var(--warn-text); }
+.warn-kasten { background: var(--warn-grund); color: var(--warn-text); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.6rem 0; }
+.warn-kasten ul { margin: 0.3rem 0; padding-left: 1.2rem; }
+.ok-text { color: var(--text); margin: 0.6rem 0; }
+.freigabe-ort { margin-top: 0.7rem; }
+.freigabe-ort .etikett { font-size: 0.7rem; }
+.regel-form { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.6rem; align-items: flex-start; }
+.gruppen-ergebnis { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.7rem; margin-top: 0.8rem; }
+.gespraech-liste { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.gespraech-liste li { border-left: 3px solid var(--linie); padding-left: 0.6rem; }
+.gespraech textarea, .gespraech input[type="text"] { width: 100%; margin-bottom: 0.5rem; }
+.symbolknopf.beamer-an { background: var(--warn-grund); color: var(--warn-text); }
+html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
+@media print { .gespraech { display: block; } .gespraech .karte { break-inside: avoid; margin-bottom: 0.8rem; } }

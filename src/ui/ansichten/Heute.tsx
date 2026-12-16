@@ -13,6 +13,9 @@ import { fachFarbe } from "../farben";
 import { geburtstage, periodeVon, zellenFuerTag } from "../planerLogik";
 import { link } from "../route";
 import { Werkzeuge } from "../Werkzeuge";
+import { AemterKarte } from "./Aemter";
+import { beobachtungsLuecken } from "../../daten/klassenLogik";
+import { beamer } from "../../zustand";
 
 export function Heute() {
   const h = heute();
@@ -126,10 +129,67 @@ export function Heute() {
           )}
         </section>
 
+        <AemterKarte />
+        {!beamer.value && <LueckenKarte />}
+        <AufraeumHinweis />
         <Schnellzugriff schnell={schnell} />
         <Werkzeuge />
       </div>
     </Seite>
+  );
+}
+
+const LUECKE = "p4d-luecke-tage";
+
+/** Wen habe ich länger nicht beobachtet? */
+function LueckenKarte() {
+  const beob = useTabelle("lernbegleitung", "Beobachtungen");
+  const [tage, setTageRoh] = useState(Number(localStorage.getItem(LUECKE) ?? 21));
+  const setTage = (t: number) => {
+    localStorage.setItem(LUECKE, String(t)); // nur die Ansicht
+    setTageRoh(t);
+  };
+  const kinder = (namensliste.value?.kinder ?? []).filter((k) => k.aktiv).map((k) => k.kuerzel);
+  if (!beob || !kinder.length) return null;
+  const h = heute();
+  const luecken = beobachtungsLuecken(kinder, beob, h, tage);
+  return (
+    <section class="karte">
+      <h2 class="zeile zwischen">
+        <a href={link("beobachtungen")}>Länger nicht beobachtet</a>
+        <select class="klein-wahl" value={tage} onChange={(e) => setTage(Number((e.target as HTMLSelectElement).value))} aria-label="Zeitraum">
+          {[7, 14, 21, 28, 42].map((t) => <option key={t} value={t}>seit {t / 7} {t === 7 ? "Woche" : "Wochen"}</option>)}
+        </select>
+      </h2>
+      {!luecken.length ? (
+        <p class="leise klein">Alle Kinder wurden in diesem Zeitraum beobachtet. 👍</p>
+      ) : (
+        <div class="chips">
+          {luecken.map((l) => (
+            <a key={l.kuerzel} class="chip knopf-chip" href={link("kind", l.kuerzel)} title={l.zuletzt ? `zuletzt am ${kurz(l.zuletzt, true)} · ${l.anzahl} Beobachtungen` : "noch keine Beobachtung"}>
+              {kindName(l.kuerzel)} <span class="leise">{l.zuletzt ? `${Math.round((Date.parse(h) - Date.parse(l.zuletzt)) / 864e5)} T` : "nie"}</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Erinnerung kurz vor Schuljahresende: alte Daten aufräumen. */
+function AufraeumHinweis() {
+  const sj = useTabelle("einstellungen", "Schuljahr");
+  const ende = String(sj?.[0]?.Ende ?? "");
+  const h = heute();
+  if (!ende || h < plusTage(ende, -21) || h > plusTage(ende, 30)) return null;
+  return (
+    <section class="karte hinweis-karte">
+      <h2>Schuljahresende</h2>
+      <p class="klein">
+        Das Schuljahr endet am {kurz(ende, true)}. Denk daran, Beobachtungen, Notizen und Hausübungs-Einträge, die du nicht mehr brauchst, zu löschen.{" "}
+        <a href={link("einstellungen", "aufraeumen")}>Zum Aufräumen</a>
+      </p>
+    </section>
   );
 }
 

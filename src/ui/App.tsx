@@ -1,5 +1,5 @@
-import { useEffect } from "preact/hooks";
-import { phase, klarnamen } from "../zustand";
+import { useEffect, useState } from "preact/hooks";
+import { autoAusblenden, beamer, klarnamen, melden, phase, VERTRAULICH } from "../zustand";
 import { rueckgaengig } from "../daten/store";
 import { Kopfzeile } from "./Kopfzeile";
 import { Anmeldung } from "./Anmeldung";
@@ -20,23 +20,39 @@ import { Zeugnis } from "./ansichten/Zeugnis";
 import { Einstellungen } from "./ansichten/Einstellungen";
 import { Import } from "./ansichten/Import";
 import { LinksUmziehen } from "./ansichten/LinksUmziehen";
+import { Aemter } from "./ansichten/Aemter";
+import { Gespraech } from "./ansichten/Gespraech";
 
 const NAV: [string, string][] = [
   ["heute", "Heute"],
   ["woche", "Woche"],
+  ["aufgaben", "Aufgaben"],
   ["beobachtungen", "Beobachtungen"],
   ["hausuebung", "Hausübung"],
   ["leistungen", "Leistungen"],
   ["kind", "Kinder"],
-  ["aufgaben", "Aufgaben"],
   ["sitzplan", "Sitzplan"],
+  ["aemter", "Ämter"],
   ["zeugnis", "Zeugnis"],
   ["einstellungen", "Einstellungen"],
 ];
 
 function Ansicht() {
   const [seite, ...rest] = route.value;
+  if (beamer.value && VERTRAULICH.has(seite)) {
+    return (
+      <section class="karte mitte">
+        <h2>Beamer-Modus</h2>
+        <p>Dieser Bereich ist ausgeblendet, solange der Beamer-Modus an ist.</p>
+        <button type="button" class="knopf" onClick={() => (beamer.value = false)}>Beamer-Modus beenden</button>
+      </section>
+    );
+  }
   switch (seite) {
+    case "aemter":
+      return <Aemter />;
+    case "gespraech":
+      return <Gespraech kuerzel={rest[0] ?? null} />;
     case "woche":
       return <Woche sw={rest[0] ? Number(rest[0]) : null} />;
     case "beobachtungen":
@@ -70,6 +86,7 @@ export function App() {
     const taste = (e: KeyboardEvent) => {
       if (e.altKey && e.code === "KeyK") {
         e.preventDefault();
+        if (beamer.value && !klarnamen.value && !window.confirm("Beamer-Modus ist an. Namen trotzdem zeigen?")) return;
         klarnamen.value = !klarnamen.value;
       }
       // Cmd/Strg+Z außerhalb von Eingabefeldern: letzte eigene Änderung zurücknehmen (in Feldern gilt das normale Rückgängig)
@@ -84,15 +101,47 @@ export function App() {
     return () => window.removeEventListener("keydown", taste);
   }, []);
 
-  const aktiv = route.value[0] === "import" || route.value[0] === "links" ? "einstellungen" : route.value[0] ?? "heute";
+  // Namen nach einer Weile ohne Bedienung ausblenden (z. B. Laptop offen im Klassenzimmer)
+  useEffect(() => {
+    let zuletzt = Date.now();
+    const aktiv = () => (zuletzt = Date.now());
+    const arten = ["pointerdown", "keydown", "wheel", "touchstart"];
+    arten.forEach((a) => window.addEventListener(a, aktiv, { passive: true }));
+    const uhr = window.setInterval(() => {
+      const min = autoAusblenden.value;
+      if (min > 0 && klarnamen.value && Date.now() - zuletzt > min * 60_000) {
+        klarnamen.value = false;
+        melden("info", `Namen nach ${min} Minuten ohne Bedienung ausgeblendet.`, 8000);
+      }
+    }, 20_000);
+    return () => {
+      arten.forEach((a) => window.removeEventListener(a, aktiv));
+      window.clearInterval(uhr);
+    };
+  }, []);
+
+  const aktiv =
+    route.value[0] === "import" || route.value[0] === "links"
+      ? "einstellungen"
+      : route.value[0] === "gespraech"
+        ? "kind"
+        : route.value[0] ?? "heute";
+  // Handy: Menü mit drei Strichen statt seitlich scrollender Leiste
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [route.value.join("/")]);
+  const aktivName = NAV.find(([id]) => id === aktiv)?.[1] ?? "Menü";
 
   return (
     <>
       <Kopfzeile />
       {phase.value === "bereit" ? (
         <div class="rahmen">
-          <nav class="navi" aria-label="Bereiche">
-            {NAV.map(([id, name]) => (
+          <button type="button" class="menue-knopf" aria-expanded={menu} aria-controls="navi" onClick={() => setMenu(!menu)}>
+            <Symbol name={menu ? "zu" : "menue"} />
+            <span>{aktivName}</span>
+          </button>
+          <nav id="navi" class={"navi" + (menu ? " offen" : "")} aria-label="Bereiche">
+            {NAV.filter(([id]) => !(beamer.value && VERTRAULICH.has(id))).map(([id, name]) => (
               <a key={id} href={link(id)} class={aktiv === id ? "aktiv" : ""} aria-current={aktiv === id ? "page" : undefined}>
                 <Symbol name={id} />
                 {name}

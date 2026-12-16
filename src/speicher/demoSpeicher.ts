@@ -8,7 +8,7 @@ import { DATEIEN, tabelle, type DateiSchluessel, type Zeile } from "../daten/sch
 import { altLernbegleitung, altUebersicht } from "../demo/altMappen";
 import { DEMO_DATEN, DEMO_KINDER } from "../demo/beispielDaten";
 import type { Blatt } from "../import/blatt";
-import { mitMeta, sortiert, type DateiEintrag, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
+import { mitMeta, sortiert, type DateiEintrag, type FreigabeOrt, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
 
 // Erfundene Dateien für die Demo (Links zeigen ins Leere).
 const D = "https://demo.invalid/";
@@ -126,6 +126,19 @@ export class DemoSpeicher implements Speicher {
     this.daten.get("verknuepfungen/Verknuepfungen")!.push(
       mitMeta({ ID: "vk-g5", ZielTyp: "Kind", ZielID: "K01", DriveItemId: null, Name: "D-Ansagen", Pfad: null, MimeTyp: null, Titel: "D-Ansagen", Url: tab(0) .replace("#gid=0", "") }, "Import"),
     );
+    // erfundene Ämter und Sitzplan-Regeln
+    this.daten.get("organisation/Aemter")!.push(
+      ...[
+        ["am-tafel", "Tafeldienst", 2, "", 1],
+        ["am-blumen", "Blumen gießen", 1, "", 2],
+        ["am-buch", "Klassenbuch", 1, "K09", 3],
+        ["am-licht", "Licht & Fenster", 1, "", 4],
+      ].map(([ID, Name, Anzahl, Ohne, Reihenfolge]) => mitMeta({ ID, Name, Anzahl, Ohne, Reihenfolge, Aktiv: true }, "LA")),
+    );
+    this.daten.get("organisation/Sitzregeln")!.push(
+      mitMeta({ ID: "sr-1", Art: "nachbar", Kinder: "K02; K04", Gruppen: "", Notiz: "" }, "LA"),
+      mitMeta({ ID: "sr-2", Art: "gruppe", Kinder: "K06; K08", Gruppen: "", Notiz: "" }, "LA"),
+    );
     const st = this.daten.get("planer/Stunden")!;
     if (st[1]) st[1] = { ...st[1], Text: `${st[1].Text ?? ""}\n[Ansage 1](${tab(11111)}) · [Ansage 2](${tab(22222)})`.trim() };
     if (st[0]) st[0] = { ...st[0], Text: `${st[0].Text ?? ""}\n[Lesepass](${g("1LeSePaSsxxxxxxxxxxxxxx")}) · [Quiz](https://docs.google.com/forms/d/1QuIzFoRmUlArxxxxxxxx/viewform)`.trim() };
@@ -198,6 +211,31 @@ export class DemoSpeicher implements Speicher {
 
   async loeschen(d: DateiSchluessel, t: string, alt: Zeile): Promise<void> {
     this.liste(d, t).splice(this.index(d, t, alt), 1);
+  }
+
+  async freigaben(): Promise<FreigabeOrt[]> {
+    // erfundene Freigaben zum Ausprobieren (eine davon zu weit: Link für die ganze Organisation)
+    return [
+      {
+        ort: "Datenordner „P4D-Planer“",
+        freigaben: [
+          { art: "person", name: "Lehrperson A (Demo)", email: "lehrperson.a@beispiel.test", rolle: "besitz", geerbt: false },
+          { art: "person", name: "Kollegin B (Demo)", email: "kollegin.b@beispiel.test", rolle: "bearbeiten", geerbt: false },
+        ],
+      },
+      {
+        ort: "1_Übersicht.xlsx",
+        freigaben: [
+          { art: "person", name: "Lehrperson A (Demo)", email: "lehrperson.a@beispiel.test", rolle: "besitz", geerbt: true },
+          { art: "person", name: "Kollegin B (Demo)", email: "kollegin.b@beispiel.test", rolle: "bearbeiten", geerbt: true },
+          { art: "link", name: "", email: "", rolle: "lesen", reichweite: "organisation", geerbt: false },
+        ],
+      },
+      {
+        ort: "2_Lernbegleitung.xlsx",
+        freigaben: [{ art: "person", name: "Lehrperson A (Demo)", email: "lehrperson.a@beispiel.test", rolle: "besitz", geerbt: true }],
+      },
+    ];
   }
 
   async dateiOrt(): Promise<string | null> {

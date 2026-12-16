@@ -18,6 +18,23 @@ const KLAR = "p4d-klarnamen";
 export const klarnamen = signal(sessionStorage.getItem(KLAR) !== "aus");
 klarnamen.subscribe((v) => sessionStorage.setItem(KLAR, v ? "an" : "aus"));
 
+// Beamer-Modus: Namen aus, vertrauliche Bereiche (Beobachtungen, Leistungen …) ausgeblendet. Nur für diesen Tab.
+const BEAMER = "p4d-beamer";
+export const beamer = signal(sessionStorage.getItem(BEAMER) === "an");
+beamer.subscribe((v) => {
+  sessionStorage.setItem(BEAMER, v ? "an" : "aus");
+  if (v) klarnamen.value = false;
+  document.documentElement.classList.toggle("beamer", v);
+});
+
+/** Bereiche, die im Beamer-Modus nicht gezeigt werden */
+export const VERTRAULICH = new Set(["beobachtungen", "hausuebung", "leistungen", "kind", "zeugnis", "gespraech", "einstellungen", "import", "links"]);
+
+// Namen nach so vielen Minuten ohne Bedienung ausblenden (0 = nie). Einstellung des Geräts, keine Personendaten.
+const AUTO = "p4d-namen-auto-aus";
+export const autoAusblenden = signal(Number(localStorage.getItem(AUTO) ?? 10));
+autoAusblenden.subscribe((v) => localStorage.setItem(AUTO, String(v)));
+
 // Farbschema: Standard dunkel; Wahl bleibt im Browser (keine Personendaten).
 const THEMA = "p4d-thema";
 export const hell = signal(localStorage.getItem(THEMA) === "hell");

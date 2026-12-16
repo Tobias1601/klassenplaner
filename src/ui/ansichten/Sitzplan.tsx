@@ -3,7 +3,16 @@ import { heute, kurz } from "../../daten/datum";
 import type { Wert } from "../../daten/schema";
 import { aendern, alsEinSchritt, loeschen, neu, useTabelle } from "../../daten/store";
 import { namensliste } from "../../zustand";
-import { Bestaetigen, kindName, Laden, Seite } from "../gemeinsam";
+import { Bestaetigen, KinderWahl, kindName, Laden, Seite, WertWahl } from "../gemeinsam";
+import { gruppenBilden, regelText, regelVerstoesse, teile, zufallsPlan, type Belegung, type Regel, type RegelArt } from "../../daten/klassenLogik";
+import { melden } from "../../zustand";
+import type { Zeile } from "../../daten/schema";
+
+const regelAus = (z: Zeile): Regel => ({ art: String(z.Art) as RegelArt, kinder: teile(z.Kinder), gruppen: teile(z.Gruppen) });
+const belegungAus = (zeilen: Zeile[]): Belegung[] =>
+  zeilen
+    .map((x) => ({ gruppe: String(x.Gruppe), platz: Number(x.Platz), kind: x.Kind ? String(x.Kind) : null }))
+    .sort((a, b) => a.gruppe.localeCompare(b.gruppe, "de", { numeric: true }) || a.platz - b.platz);
 
 /** Standard für einen neuen, leeren Plan: Tisch 1 und 2 mit 6, Tisch 3 mit 5, Tisch 4 mit 4 Plätzen. */
 const STANDARD_TISCHE = [6, 6, 5, 4];
@@ -11,9 +20,12 @@ const STANDARD_TISCHE = [6, 6, 5, 4];
 export function Sitzplan() {
   const plaene = useTabelle("organisation", "Sitzplaene");
   const plaetze = useTabelle("organisation", "Sitzplaetze");
+  const regelZeilen = useTabelle("organisation", "Sitzregeln");
   const [wahl, setWahl] = useState<string | null>(null);
   const [ziehe, setZiehe] = useState<string | null>(null);
-  if (!plaene || !plaetze) return <Laden />;
+  const [mischt, setMischt] = useState(false);
+  if (!plaene || !plaetze || !regelZeilen) return <Laden />;
+  const regeln = regelZeilen.map(regelAus);
 
   const sortiert = [...plaene].sort((a, b) => String(b.GueltigAb).localeCompare(String(a.GueltigAb)));
   const h = heute();
@@ -75,6 +87,42 @@ export function Sitzplan() {
     await loeschen("organisation", "Sitzplaetze", letzter);
   };
 
+  /** Kinder im angezeigten Plan zufällig neu verteilen – Regeln einhalten, möglichst neue Plätze und Nachbarn. */
+  const mischen = async () => {
+    if (!plan || !meine.length) return;
+    const neuester = plan === sortiert[0];
+    if (!window.confirm(neuester ? `Kinder in „${plan.Titel}“ neu verteilen?` : `„${plan.Titel}“ ist nicht der neueste Plan. Trotzdem neu verteilen?`)) return;
+    const jetzt = belegungAus(meine);
+    const frueher = sortiert
+      .filter((p) => p.ID !== plan.ID && String(p.GueltigAb) <= String(plan.GueltigAb))
+      .map((p) => belegungAus(plaetze.filter((x) => x.PlanID === p.ID)));
+    const e = zufallsPlan(jetzt, kinder.map((k) => k.kuerzel), regeln, [jetzt, ...frueher]);
+    setMischt(true);
+    try {
+      await alsEinSchritt("Sitzplan neu gemischt", async () => {
+        for (const b of e.belegung) {
+          const z = meine.find((x) => String(x.Gruppe) === b.gruppe && Number(x.Platz) === b.platz);
+          if (z && (z.Kind ?? null) !== b.kind) await aendern("organisation", "Sitzplaetze", z, { Kind: b.kind }, true);
+        }
+      });
+      const rest = kinder.length - e.belegung.filter((b) => b.kind).length;
+      melden(
+        e.verstoesse.length ? "fehler" : "ok",
+        [
+          "Neu gemischt.",
+          e.gleicherPlatz ? `${e.gleicherPlatz} Kind(er) am selben Platz wie vorher.` : "Niemand sitzt am selben Platz.",
+          e.verstoesse.length ? `${e.verstoesse.length} Regel(n) ließen sich nicht einhalten.` : "",
+          rest > 0 ? `${rest} Kind(er) ohne Platz – Plätze ergänzen.` : "",
+        ].filter(Boolean).join(" "),
+        6000,
+      );
+    } catch {
+      /* Meldung aus dem Store */
+    } finally {
+      setMischt(false);
+    }
+  };
+
   const planLoeschen = async () => {
     if (!plan) return;
     await alsEinSchritt("Sitzplan gelöscht", async () => {
@@ -99,6 +147,11 @@ export function Sitzplan() {
             </select>
           )}
           <button class="knopf" onClick={() => void neuerPlan()}>Neuer Plan</button>
+          {plan && meine.length > 0 && (
+            <button class="knopf" disabled={mischt} title="Kinder zufällig verteilen: Regeln einhalten, möglichst neue Plätze und Nachbarn" onClick={() => void mischen()}>
+              {mischt ? "Mischt …" : "🎲 Neu mischen"}
+            </button>
+          )}
           <button class="knopf" onClick={() => window.print()}>Drucken</button>
         </>
       }
@@ -108,6 +161,15 @@ export function Sitzplan() {
       ) : (
         <>
           <p class="leise klein nicht-drucken">Kind auf einen Platz ziehen oder Platz anklicken und Kind wählen. Sitzt dort schon jemand, wird getauscht.</p>
+          {(() => {
+            const v = regelVerstoesse(belegungAus(meine), regeln);
+            return v.length > 0 ? (
+              <div class="warn-kasten nicht-drucken">
+                <strong>Regeln nicht eingehalten:</strong>
+                <ul>{v.map((i) => <li key={i}>{regelText(regeln[i], kindName)}</li>)}</ul>
+              </div>
+            ) : null;
+          })()}
           <div class="tische" style={{ gridTemplateRows: `repeat(${Math.min(2, gruppen.length)}, auto)` }}>
             {gruppen.map((g) => (
               <div key={g} class="tisch">
@@ -159,6 +221,114 @@ export function Sitzplan() {
           </div>
         </>
       )}
+      <SitzRegeln zeilen={regelZeilen} gruppen={gruppen} />
+      <GruppenBilden regeln={regeln} />
     </Seite>
+  );
+}
+
+const ARTEN: [RegelArt, string][] = [
+  ["nachbar", "nicht neben- oder gegenüber"],
+  ["gruppe", "nicht am selben Tisch"],
+  ["tisch", "nicht an bestimmten Tischen"],
+];
+
+/** Regeln für Sitzplan und Gruppen: Paare trennen, Kinder von Tischen fernhalten. Gespeichert werden nur Kürzel. */
+function SitzRegeln({ zeilen, gruppen }: { zeilen: Zeile[]; gruppen: string[] }) {
+  const [art, setArt] = useState<RegelArt>("nachbar");
+  const [kinder, setKinder] = useState<string[]>([]);
+  const [tische, setTische] = useState<string[]>([]);
+  const [offen, setOffen] = useState(false);
+  const fertig = art === "tisch" ? kinder.length >= 1 && tische.length >= 1 : kinder.length >= 2;
+
+  const speichern = async () => {
+    if (!fertig) return;
+    await neu("organisation", "Sitzregeln", [{ Art: art, Kinder: kinder.join("; "), Gruppen: art === "tisch" ? tische.join("; ") : "", Notiz: "" }]).catch(() => undefined);
+    setKinder([]);
+    setTische([]);
+    setOffen(false);
+  };
+
+  return (
+    <section class="karte nicht-drucken">
+      <h2 class="zeile zwischen">
+        Regeln
+        <button type="button" class={"knopf klein-knopf" + (offen ? " an" : "")} onClick={() => setOffen(!offen)}>{offen ? "Abbrechen" : "+ Regel"}</button>
+      </h2>
+      {!zeilen.length && !offen && <p class="leise klein">Noch keine Regeln. Z. B. „diese zwei nicht nebeneinander“ – gilt für „Neu mischen“ und „Gruppen bilden“.</p>}
+      <ul class="einfach">
+        {zeilen.map((z) => (
+          <li key={String(z.ID)} class="zeile zwischen">
+            <span>{regelText(regelAus(z), kindName)}</span>
+            <Bestaetigen klasse="frei-weg" frage="Regel löschen?" onJa={() => void loeschen("organisation", "Sitzregeln", z).catch(() => undefined)}>✕</Bestaetigen>
+          </li>
+        ))}
+      </ul>
+      {offen && (
+        <div class="regel-form">
+          <div class="segment" role="group" aria-label="Art der Regel">
+            {ARTEN.map(([a, t]) => (
+              <button key={a} type="button" class={"knopf" + (art === a ? " haupt" : "")} onClick={() => setArt(a)}>{t}</button>
+            ))}
+          </div>
+          <p class="leise klein">{art === "tisch" ? "Kind(er) wählen:" : "Kinder wählen (2 oder mehr – keine zwei davon zusammen):"}</p>
+          <KinderWahl gewaehlt={kinder} onChange={setKinder} />
+          {art === "tisch" && (
+            <>
+              <p class="leise klein">Nicht an diesen Tischen:</p>
+              <WertWahl werte={gruppen.map((g) => ({ wert: g, label: g }))} gewaehlt={tische} onChange={setTische} />
+            </>
+          )}
+          <button type="button" class="knopf haupt" disabled={!fertig} onClick={() => void speichern()}>Regel speichern</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Zufällige Gruppen für den Unterricht (nicht gespeichert); Regeln „nicht zusammen“ gelten auch hier. */
+function GruppenBilden({ regeln }: { regeln: Regel[] }) {
+  const alle = (namensliste.value?.kinder ?? []).filter((k) => k.aktiv).map((k) => k.kuerzel);
+  const [groesse, setGroesse] = useState(4);
+  const [fehlen, setFehlen] = useState<string[]>([]);
+  const [fehlenOffen, setFehlenOffen] = useState(false);
+  const [ergebnis, setErgebnis] = useState<{ gruppen: string[][]; verstoesse: number[] } | null>(null);
+  const da = alle.filter((k) => !fehlen.includes(k));
+
+  return (
+    <section class="karte nicht-drucken">
+      <h2>Gruppen bilden</h2>
+      <div class="zeile">
+        <label class="zeile eng">
+          Gruppen zu je
+          <select value={groesse} onChange={(e) => setGroesse(Number((e.target as HTMLSelectElement).value))}>
+            {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+          Kindern
+        </label>
+        <button type="button" class={"knopf klein-knopf" + (fehlenOffen ? " an" : "")} onClick={() => setFehlenOffen(!fehlenOffen)}>
+          Fehlt heute{fehlen.length ? ` (${fehlen.length})` : ""}
+        </button>
+        <button type="button" class="knopf haupt" disabled={da.length < 2} onClick={() => setErgebnis(gruppenBilden(da, groesse, regeln))}>
+          {ergebnis ? "🎲 Neu mischen" : "Gruppen bilden"}
+        </button>
+      </div>
+      {fehlenOffen && <KinderWahl gewaehlt={fehlen} onChange={setFehlen} />}
+      {ergebnis && (
+        <>
+          {ergebnis.verstoesse.length > 0 && (
+            <p class="fehler-text klein">Nicht einhaltbar: {ergebnis.verstoesse.map((i) => regelText(regeln[i], kindName)).join("; ")}</p>
+          )}
+          <div class="gruppen-ergebnis">
+            {ergebnis.gruppen.map((g, i) => (
+              <div key={i} class="tisch">
+                <div class="tisch-name">Gruppe {i + 1}</div>
+                <ul class="einfach">{g.map((k) => <li key={k}>{kindName(k)}</li>)}</ul>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

@@ -11,6 +11,7 @@ import { fachFarbe, farbStil } from "../farben";
 import { link } from "../route";
 import { DatenschutzTest } from "./DatenschutzTest";
 import { NamensCheck } from "./NamensCheck";
+import { Aufraeumen, DatenschutzKarte } from "./Datenschutz";
 import { BUNDESLAENDER, freieTageAusText, schulfreieTage, type Bundesland } from "../../daten/ferien";
 import { mitWochentag } from "../../daten/datum";
 
@@ -36,7 +37,9 @@ export function Einstellungen() {
       <Stundenplan />
       <Faecher />
       <Dateien />
+      <DatenschutzKarte />
       <NamensCheck />
+      <Aufraeumen />
       <DatenschutzTest />
     </Seite>
   );

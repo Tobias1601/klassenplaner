@@ -6,7 +6,7 @@ import { DATEIEN, ORDNER, datei, dateiPfade, mitJahr, tabelle, type DateiSchlues
 import type { Blatt } from "../import/blatt";
 import { xlsxLesen } from "../import/xlsxLesen";
 import type { Datenordner } from "./datenordner";
-import { mitMeta, sortiert, type DateiEintrag, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
+import { mitMeta, sortiert, type DateiEintrag, type Freigabe, type FreigabeOrt, type OrdnerZiel, type PruefErgebnis, type Speicher } from "./speicher";
 
 function eintrag(x: DriveItem): DateiEintrag | null {
   const r = x.remoteItem;
@@ -21,6 +21,28 @@ function eintrag(x: DriveItem): DateiEintrag | null {
     ordner: !!(r ? r.folder : x.folder),
     geaendert: (r?.lastModifiedDateTime ?? x.lastModifiedDateTime)?.slice(0, 10),
   };
+}
+
+/** Freigabe, wie Graph sie liefert (nur die Felder, die wir brauchen) */
+interface GraphRecht {
+  roles?: string[];
+  link?: { scope?: string; type?: string };
+  inheritedFrom?: unknown;
+  grantedToV2?: { user?: { displayName?: string; email?: string }; siteUser?: { displayName?: string; email?: string; loginName?: string } };
+  grantedToIdentitiesV2?: { user?: { displayName?: string; email?: string }; siteUser?: { displayName?: string; email?: string } }[];
+}
+
+export function freigabeAus(r: GraphRecht): Freigabe {
+  const rollen = r.roles ?? [];
+  const rolle: Freigabe["rolle"] = rollen.includes("owner") ? "besitz" : rollen.includes("write") ? "bearbeiten" : "lesen";
+  const geerbt = !!r.inheritedFrom;
+  if (r.link) {
+    const leute = (r.grantedToIdentitiesV2 ?? []).map((x) => x.user?.displayName || x.siteUser?.displayName || x.user?.email || "").filter(Boolean);
+    const reichweite = r.link.scope === "anonymous" ? "alle" : r.link.scope === "organization" ? "organisation" : "bestimmte";
+    return { art: "link", name: leute.join(", "), email: "", rolle, reichweite, geerbt };
+  }
+  const u = r.grantedToV2?.user ?? r.grantedToV2?.siteUser;
+  return { art: "person", name: u?.displayName ?? "", email: u?.email ?? "", rolle, geerbt };
 }
 
 const liste = (v: DriveItem[]) => v.map(eintrag).filter((e): e is DateiEintrag => !!e);
@@ -253,6 +275,21 @@ export class OneDriveSpeicher implements Speicher {
     if (typeof id !== "string" || !id) throw new KonfliktFehler("Eintrag ohne ID kann nicht gelöscht werden.");
     const m = await this.mappe(schluessel);
     await m.loeschen(schema, id, (alt.GeaendertAm as string | null) ?? null);
+  }
+
+  async freigaben(): Promise<FreigabeOrt[]> {
+    const d = await this.sicher();
+    const ziele: { ort: string; adresse: string }[] = [{ ort: `Datenordner „${this.wurzelName}“`, adresse: d.adresse("") }];
+    for (const pfad of [...new Set(DATEIEN.map((x) => this.rel(x.pfad)))]) {
+      const item = await this.appDatei(d, pfad).catch(() => null);
+      if (item) ziele.push({ ort: this.orte.get(pfad) ?? pfad, adresse: d.elementAdresse(item.id) });
+    }
+    const out: FreigabeOrt[] = [];
+    for (const z of ziele) {
+      const r = await this.g.json<{ value: GraphRecht[] }>(z.adresse + "/permissions");
+      out.push({ ort: z.ort, freigaben: r.value.map(freigabeAus) });
+    }
+    return out;
   }
 
   async dateiLink(schluessel: DateiSchluessel): Promise<string | null> {

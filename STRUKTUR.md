@@ -203,6 +203,9 @@ Allgemeine Regeln:
 | `Aufgaben` | `ID`, `Erledigt`, `Prioritaet`, `Wer` (Personen-Kürzel, mehrere mit `;` = beide), `Aufgabe`, `Beschreibung`, `Faellig` (Datum, leer + `Immer` = WAHR für Daueraufgaben), `Immer`, `ErledigtAm`, … |
 | `Sitzplaene` | `ID`, `Titel`, `GueltigAb` |
 | `Sitzplaetze` | `ID`, `PlanID`, `Gruppe`, `Platz`, `Kind` |
+| `Sitzregeln` | `ID`, `Art` (nachbar / gruppe / tisch), `Kinder` (Kürzel; getrennt), `Gruppen`, `Notiz` |
+| `Aemter` | `ID`, `Name`, `Anzahl`, `Ohne` (Kürzel, die das Amt nicht übernehmen), `Reihenfolge`, `Aktiv` |
+| `Dienste` | `ID`, `SW`, `AmtID`, `Kinder` (Kürzel; getrennt) |
 
 ### 2.7 Verknüpfungen (Blatt in `1_Übersicht.xlsx`)
 

@@ -5,10 +5,7 @@ export function Anmeldung() {
   return (
     <section class="karte mitte">
       <h1>Willkommen im P4D Planer</h1>
-      <p>
-        Melde dich mit deinem Schulkonto an. Alle Daten bleiben in deinem OneDrive im Ordner
-        <strong> P4D-Planer</strong>.
-      </p>
+      <p>Melde dich mit deinem Schulkonto an.</p>
       <button class="knopf haupt gross" onClick={() => anmelden().catch(fehlerAnzeigen)}>
         Mit Microsoft anmelden
       </button>
