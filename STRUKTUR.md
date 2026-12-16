@@ -232,6 +232,11 @@ Allgemeine Regeln:
 7. **Prüfung anlegen und eintragen:** Zeile in `Pruefungen` (+ `Kriterien`) → Raster Kinder × Kriterien → je Eingabe eine Zeile in `Ergebnisse`.
 8. **Aufgaben:** Haken setzt `Erledigt` + `ErledigtAm` (kein Verschieben nach `done`).
 9. **Sitzplan:** neuer Plan = Kopie des aktuellen mit neuem `GueltigAb`.
+   Import aus dem alten Blatt „Sitz“: jeder Titel mit „Sitzplan“ und Datum („Sitzplan-Vorschlag 10.12.2026“,
+   „Bisheriger Sitzplan (16.11. bis 10.12.2026)“ → gültig ab dem ersten Datum) wird ein Plan; zusammenhängende
+   Namensblöcke darunter = Tische (verbundene Zelle = ein Platz, quer liegende Tische werden aufgestellt,
+   ein einzelner Platz bei ungerader Zahl = Kopfende = Platz 1, „Tisch …“/„Gruppe …“ in einer Zelle = Tischname).
+   „Blanko“ wird übersprungen; gleicher Titel + Datum wird beim nächsten Import abgeglichen statt doppelt angelegt.
 10. **Kind-Profil:** liest alle Tabellen gefiltert nach Kürzel (ersetzt Blatt `Filter`).
 11. **Zeugnis:** pro Kind und Baustein die Beobachtungen mit passendem `Zeugnis`-Eintrag.
 12. **Speichern mit Konfliktprüfung:** vor dem Ändern einer Zeile `GeaendertAm` bzw. eTag vergleichen; bei Abweichung Hinweis mit beiden Ständen.

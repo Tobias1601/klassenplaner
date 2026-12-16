@@ -193,7 +193,7 @@ export function Import() {
         </p>
         <input ref={feld} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => void lokalGewaehlt(e)} />
         <div class="wahl-karten">
-          {slot("uebersicht", "1_Übersicht", "Kids, Planer, SP, todo/done, Übersicht-Links")}
+          {slot("uebersicht", "1_Übersicht", "Kids, Planer, SP, Sitz, todo/done, Übersicht-Links")}
           {slot("lern", "2_Lernbegleitung", "Beobachtungen, HÜ, Ansagen, LZK, KC, LSE, DOW, Notizen, PDF-Links, Zeugnis-Aussagen")}
         </div>
         <div class="zeile">

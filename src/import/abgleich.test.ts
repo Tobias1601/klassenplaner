@@ -123,4 +123,35 @@ describe("abgleichen", () => {
     expect(t.neu).toEqual([]);
     expect(t.aendern[0].neu).toMatchObject({ ID: "a", Text: "Feiertag" });
   });
+
+  it("Sitzpläne: zweiter Import legt nichts doppelt an, eigene Pläne der App bleiben", () => {
+    const g: Gruppe = {
+      id: "sitzplan",
+      titel: "Sitzpläne",
+      info: "",
+      ziele: [
+        { datei: "organisation", tabelle: "Sitzplaene", zeilen: [{ ID: "neuP", Titel: "Sitzplan-Vorschlag 10.12.2026", GueltigAb: "2026-12-10" }] },
+        {
+          datei: "organisation",
+          tabelle: "Sitzplaetze",
+          zeilen: [
+            { PlanID: "neuP", Gruppe: "Tisch 1", Platz: 1, Kind: "K01" },
+            { PlanID: "neuP", Gruppe: "Tisch 1", Platz: 2, Kind: "K03" },
+          ],
+        },
+      ],
+    };
+    const vorhanden = {
+      "organisation/Sitzplaene": [imp({ ID: "P1", Titel: "Sitzplan-Vorschlag 10.12.2026", GueltigAb: "2026-12-10" }), app({ ID: "P2", Titel: "Eigener Plan", GueltigAb: "2027-01-07" })],
+      "organisation/Sitzplaetze": [
+        imp({ ID: "s1", PlanID: "P1", Gruppe: "Tisch 1", Platz: 1, Kind: "K01" }),
+        imp({ ID: "s2", PlanID: "P1", Gruppe: "Tisch 1", Platz: 2, Kind: "K02" }),
+        app({ ID: "s3", PlanID: "P2", Gruppe: "Tisch 1", Platz: 1, Kind: "K05" }),
+      ],
+    };
+    const [pl, pz] = abgleichen(g, vorhanden);
+    expect([pl.neu.length, pl.gleich, pl.weg.length, pl.nurApp.length]).toEqual([0, 1, 0, 0]);
+    expect([pz.neu.length, pz.gleich, pz.aendern.length, pz.weg.length, pz.nurApp.length]).toEqual([0, 1, 1, 0, 0]);
+    expect(pz.aendern[0].neu.Kind).toBe("K03");
+  });
 });

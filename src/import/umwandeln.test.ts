@@ -235,4 +235,23 @@ describe("Import alter Mappen", () => {
     expect(k1).toHaveLength(4);
     expect(ziel(q, "Verknuepfungen")[0]).toMatchObject({ ZielTyp: "Ergebnis", ZielID: `${pr[0].ID}:K01`, Url: "https://demo.invalid/lse.pdf" });
   });
+
+  it("liest alte Sitzpläne (Tischblöcke, Kopfende, Blanko übersprungen)", () => {
+    const plaene = ziel(p, "Sitzplaene");
+    expect(plaene.map((x) => [x.Titel, x.GueltigAb])).toEqual([
+      ["Sitzplan-Vorschlag 10.12.2026", "2026-12-10"],
+      ["Bisheriger Sitzplan (16.11. bis 10.12.2026)", "2026-11-16"],
+    ]);
+    const pl = ziel(p, "Sitzplaetze");
+    const von = (planIdx: number, g: string) =>
+      pl.filter((x) => x.PlanID === plaene[planIdx].ID && x.Gruppe === g).sort((a, b) => Number(a.Platz) - Number(b.Platz)).map((x) => x.Kind);
+    expect(von(0, "Tisch 1")).toEqual(["K01", "K02", "K03", "K04", "K05", "K06"]);
+    // quer liegender Tisch wird aufgestellt: Spalten werden zu Zeilen
+    expect(von(0, "Tisch 2")).toEqual(["K09", "K07", "K10", "K08", "K11"]);
+    // Kopfende (verbundene Zelle) = Platz 1, Beschriftung als Gruppenname
+    expect(von(0, "Gruppe 3")).toEqual(["K12", "K13", "K14", "K15", "K16"]);
+    expect(von(1, "Tisch 1")).toEqual(["K04", "K03", "K02", "K01"]);
+    expect(von(1, "Tisch 2")).toEqual([null, "K05"]);
+    expect(p.hinweise.some((h) => /Sitzplan: 1 Einträge nicht erkannt/.test(h))).toBe(true);
+  });
 });

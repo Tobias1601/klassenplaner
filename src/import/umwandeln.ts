@@ -25,6 +25,7 @@ import {
   istGruen,
   type Blatt,
 } from "./blatt";
+import { sitzplaene } from "./sitz";
 
 export interface Kontext {
   /** bestehende Namensliste-Zeilen (gewinnen bei gleichem Kürzel/Kurznamen) */
@@ -88,6 +89,8 @@ function kinderFinder(kinder: Zeile[]) {
     setze(kz, kz);
     setze(k.Kurzname, kz);
     setze(`${k.Vorname ?? ""} ${k.Nachname ?? ""}`, kz);
+    // „Mila M.“ (Vorname + erster Buchstabe des Nachnamens)
+    if (k.Vorname && k.Nachname) setze(`${k.Vorname} ${String(k.Nachname).trim()[0]}`, kz);
   }
   // Vorname nur, wenn er nicht schon als anderer Schlüssel belegt ist
   for (const k of kinder) if (!nach.has(norm(k.Vorname))) setze(k.Vorname, String(k.Kuerzel));
@@ -987,7 +990,20 @@ export function umwandeln(uebersicht: Blatt[] | null, lern: Blatt[] | null, k: K
     const ue = nimm(blattFinden(uebersicht, "Übersicht", "Uebersicht", "Start"), "Schnellzugriff");
     const sz = ue ? schnellzugriff(ue) : [];
     if (sz.length) gruppen.push({ id: "schnell", titel: "Schnellzugriff (Links)", info: `${sz.length} Links`, ziele: [{ datei: "einstellungen", tabelle: "Schnellzugriff", zeilen: sz }] });
-    if (blattFinden(uebersicht, "Sitz", "Sitzplan")) hinweise.push("Sitzplan wird nicht übernommen – in der App unter „Sitzplan“ neu einteilen geht schneller.");
+    const sitz = nimm(blattFinden(uebersicht, "Sitz", "Sitzplan", "Sitzplaene"), "Sitzpläne");
+    const sp2 = sitz ? sitzplaene(sitz, kind, schutz, hinweise) : null;
+    if (sp2?.plaene.length) {
+      const besetzt = sp2.plaetze.filter((x) => x.Kind).length;
+      gruppen.push({
+        id: "sitzplan",
+        titel: "Sitzpläne",
+        info: `${sp2.plaene.length} ${sp2.plaene.length === 1 ? "Plan" : "Pläne"}, ${besetzt} Plätze besetzt`,
+        ziele: [
+          { datei: "organisation", tabelle: "Sitzplaene", zeilen: sp2.plaene },
+          { datei: "organisation", tabelle: "Sitzplaetze", zeilen: sp2.plaetze },
+        ],
+      });
+    } else if (sitz) hinweise.push("Im Blatt „Sitz“ wurde kein Sitzplan mit Datum und Kindernamen erkannt.");
   }
 
   if (lern) {

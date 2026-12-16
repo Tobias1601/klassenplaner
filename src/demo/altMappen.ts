@@ -13,6 +13,33 @@ const kinder = DEMO_KINDER.map((k) => ({ kurz: String(k.Kurzname), vor: String(k
 const k = (i: number) => kinder[i % kinder.length].kurz;
 const link = (url: string, text: string) => `=HYPERLINK("${url}";"${text}")`;
 
+/**
+ * Blatt „Sitz“ wie im alten Sheet: zwei Pläne untereinander, je Tischgruppen als Zellblöcke
+ * (ein Tisch quer, einer mit Kopfende), rechts daneben eine leere „Blanko“-Vorlage.
+ */
+function sitzBlatt(): Blatt {
+  const w: unknown[][] = Array.from({ length: 16 }, () => Array(12).fill(""));
+  const setz = (r: number, c: number, v: string) => (w[r][c] = v);
+  setz(0, 0, "Sitzplan-Vorschlag 10.12.2026");
+  setz(0, 9, "Blanko");
+  // Tisch A: 2 Spalten × 3 Zeilen
+  [[2, 0], [2, 1], [3, 0], [3, 1], [4, 0], [4, 1]].forEach(([r, c], i) => setz(r, c, k(i)));
+  // Tisch B: quer, 3 Spalten × 2 Zeilen, ein Platz leer
+  [[2, 3], [2, 4], [2, 5], [3, 3], [3, 4]].forEach(([r, c], i) => setz(r, c, k(6 + i)));
+  setz(3, 5, "");
+  // Tisch C: Kopfende oben (verbundene Zelle über 2 Spalten) + 2×2, mit Beschriftung
+  setz(1, 7, "Gruppe 3");
+  setz(2, 7, k(11));
+  [[3, 7], [3, 8], [4, 7], [4, 8]].forEach(([r, c], i) => setz(r, c, k(12 + i)));
+  // Blanko-Vorlage (leer)
+  setz(2, 10, "");
+  setz(9, 0, "Bisheriger Sitzplan (16.11. bis 10.12.2026)");
+  [[11, 0], [11, 1], [12, 0], [12, 1]].forEach(([r, c], i) => setz(r, c, k(3 - i)));
+  setz(11, 3, "Nemo"); // gibt es nicht
+  setz(11, 4, k(4));
+  return { name: "Sitz", werte: w, verbunden: [{ r1: 2, c1: 7, r2: 2, c2: 8 }] };
+}
+
 function mitFormeln(name: string, zeilen: unknown[][]): Blatt {
   // Formeln (=HYPERLINK…) stehen in „formeln“, in „werte“ nur der angezeigte Text
   const werte = zeilen.map((z) =>
@@ -86,7 +113,7 @@ export function altUebersicht(): Blatt[] {
     { name: "done", werte: done },
     { name: "Kids", werte: kids },
     { name: "SP", werte: sp },
-    { name: "Sitz", werte: [["Tisch 1"], [k(0), k(1)]] },
+    sitzBlatt(),
   ];
 }
 

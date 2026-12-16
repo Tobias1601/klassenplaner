@@ -86,6 +86,10 @@ export function schluessel(tabelle: string, z: Zeile): string {
       return k("PruefungID", "Kind", "KriteriumID");
     case "Verknuepfungen":
       return k("ZielTyp", "ZielID", "Url");
+    case "Sitzplaene":
+      return k("Titel", "GueltigAb");
+    case "Sitzplaetze":
+      return k("PlanID", "Gruppe", "Platz");
     default:
       return JSON.stringify(Object.keys(z).filter((s) => !META.has(s)).sort().map((s) => norm(z[s])));
   }
@@ -125,7 +129,10 @@ function imUmfang(tabelle: string, z: Zeile, ids: Set<string>, neue: Zeile[]): b
     case "Kinder":
     case "Faecher":
     case "Pruefungen":
+    case "Sitzplaene":
       return false;
+    case "Sitzplaetze":
+      return ids.has(String(z.PlanID));
     case "Termine":
       return z.Art === "Schulfrei";
     case "Kriterien":
