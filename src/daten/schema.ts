@@ -157,7 +157,8 @@ export const DATEIEN: DateiSchema[] = [
     schluessel: "organisation",
     pfad: UEBERSICHT,
     tabellen: [
-      t("Aufgaben", "ID, Erledigt:bool, Prioritaet, Wer, Aufgabe, Beschreibung, Faellig:datum, Immer:bool, ErledigtAm:datum"),
+      // Privat = Kürzel der Person, die die Aufgabe angelegt hat → die App zeigt sie nur ihr (in Excel bleibt sie sichtbar)
+      t("Aufgaben", "ID, Erledigt:bool, Prioritaet, Wer, Aufgabe, Beschreibung, Faellig:datum, Immer:bool, ErledigtAm:datum, Privat"),
       t("Sitzplaene", "ID, Titel, GueltigAb:datum"),
       t("Sitzplaetze", "ID, PlanID, Gruppe, Platz:zahl, Kind"),
       // Sitzplan-Regeln: Art „nachbar“ (nicht nebeneinander), „gruppe“ (nicht am selben Tisch), „tisch“ (nicht an diesen Tischen)

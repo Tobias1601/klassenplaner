@@ -1,4 +1,5 @@
 /** Gemeinsamer Zustand der App (nur Arbeitsspeicher). */
+import { nurFuer } from "./daten/privat";
 import { signal } from "@preact/signals";
 import type { Namensliste } from "./datenschutz/namensliste";
 import type { Speicher } from "./speicher/speicher";
@@ -64,3 +65,8 @@ export async function allesVerwerfen(): Promise<void> {
   speicher.value = null;
   namensliste.value = null;
 }
+
+/** Wer bin ich? (Kürzel aus „Personen“ bzw. Konto) – für private Aufgaben. */
+export const ich = (): string => speicher.value?.bearbeiter ?? "";
+/** Private Aufgaben anderer Personen ausblenden. */
+export const fuerMich = <T extends Record<string, unknown>>(aufgaben: T[]): T[] => nurFuer(aufgaben, ich());

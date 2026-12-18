@@ -12,10 +12,9 @@ import { appAdresse, kindName, Laden, odOeffnen, Seite, Txt, useFaecher } from "
 import { fachFarbe } from "../farben";
 import { geburtstage, periodeVon, zellenFuerTag } from "../planerLogik";
 import { link } from "../route";
-import { Werkzeuge } from "../Werkzeuge";
 import { AemterKarte } from "./Aemter";
 import { beobachtungsLuecken } from "../../daten/klassenLogik";
-import { beamer } from "../../zustand";
+import { beamer, fuerMich } from "../../zustand";
 
 export function Heute() {
   const h = heute();
@@ -24,7 +23,8 @@ export function Heute() {
   const stunden = useTabelle("planer", "Stunden");
   const termine = useTabelle("planer", "Termine");
   const perioden = useTabelle("einstellungen", "Perioden") ?? [];
-  const aufgaben = useTabelle("organisation", "Aufgaben");
+  const alleAufgaben = useTabelle("organisation", "Aufgaben");
+  const aufgaben = alleAufgaben ? fuerMich(alleAufgaben) : null;
   const schnell = useTabelle("einstellungen", "Schnellzugriff") ?? [];
   const faecher = useFaecher();
 
@@ -46,8 +46,9 @@ export function Heute() {
         </>
       }
     >
-      <div class="raster heute-raster">
-        <section class="karte">
+      <Schnellzugriff schnell={schnell} />
+      <div class="heute-raster">
+        <section class="karte heute-stunden">
           <h2>
             <a href={link("woche", schulwoche(tag))}>Stunden {tag === h ? "heute" : mitWochentag(tag)}</a>
           </h2>
@@ -79,6 +80,7 @@ export function Heute() {
           )}
         </section>
 
+        <div class="heute-spalte">
         <section class="karte">
           <h2>
             <a href={link("aufgaben")}>Aufgaben</a>
@@ -106,7 +108,7 @@ export function Heute() {
         </section>
 
         <section class="karte">
-          <h2>Termine und Geburtstage (2 Wochen)</h2>
+          <h2>Termine &amp; Geburtstage <span class="leise klein">· 2 Wochen</span></h2>
           {!termine ? (
             <Laden />
           ) : (
@@ -129,11 +131,12 @@ export function Heute() {
           )}
         </section>
 
+        </div>
+      </div>
+      <div class="heute-unten">
         <AemterKarte />
         {!beamer.value && <LueckenKarte />}
         <AufraeumHinweis />
-        <Schnellzugriff schnell={schnell} />
-        <Werkzeuge />
       </div>
     </Seite>
   );
@@ -145,6 +148,7 @@ const LUECKE = "p4d-luecke-tage";
 function LueckenKarte() {
   const beob = useTabelle("lernbegleitung", "Beobachtungen");
   const [tage, setTageRoh] = useState(Number(localStorage.getItem(LUECKE) ?? 21));
+  const [alle, setAlle] = useState(false);
   const setTage = (t: number) => {
     localStorage.setItem(LUECKE, String(t)); // nur die Ansicht
     setTageRoh(t);
@@ -165,11 +169,16 @@ function LueckenKarte() {
         <p class="leise klein">Alle Kinder wurden in diesem Zeitraum beobachtet. 👍</p>
       ) : (
         <div class="chips">
-          {luecken.map((l) => (
+          {(alle ? luecken : luecken.slice(0, 8)).map((l) => (
             <a key={l.kuerzel} class="chip knopf-chip" href={link("kind", l.kuerzel)} title={l.zuletzt ? `zuletzt am ${kurz(l.zuletzt, true)} · ${l.anzahl} Beobachtungen` : "noch keine Beobachtung"}>
               {kindName(l.kuerzel)} <span class="leise">{l.zuletzt ? `${Math.round((Date.parse(h) - Date.parse(l.zuletzt)) / 864e5)} T` : "nie"}</span>
             </a>
           ))}
+          {luecken.length > 8 && (
+            <button type="button" class="chip knopf-chip leise" onClick={() => setAlle(!alle)}>
+              {alle ? "weniger" : `+ ${luecken.length - 8} weitere`}
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -210,7 +219,7 @@ function Schnellzugriff({ schnell }: { schnell: Zeile[] }) {
   };
 
   return (
-    <section class="karte">
+    <section class="karte schnell-leiste">
       <h2 class="zeile zwischen">
         Schnellzugriff
         <span class="zeile">
@@ -246,6 +255,7 @@ function Schnellzugriff({ schnell }: { schnell: Zeile[] }) {
               {href ? (
                 <a
                   class="kachel"
+                  title={String(s.Spalte ?? "")}
                   href={href}
                   target={ansicht || intern || od ? undefined : "_blank"}
                   rel="noopener noreferrer"

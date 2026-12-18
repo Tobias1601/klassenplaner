@@ -4,11 +4,13 @@ import { heute, mitWochentag, plusTage } from "../../daten/datum";
 import type { Zeile } from "../../daten/schema";
 import { aendern, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../../daten/store";
 import { Bestaetigen, Laden, Seite, Txt, WertWahl, useListe } from "../gemeinsam";
+import { fuerMich, ich } from "../../zustand";
 
 const teile = (s: unknown) => String(s ?? "").split(";").map((x) => x.trim()).filter(Boolean);
 
 export function Aufgaben() {
-  const aufgaben = useTabelle("organisation", "Aufgaben");
+  const alleAufgaben = useTabelle("organisation", "Aufgaben");
+  const aufgaben = alleAufgaben ? fuerMich(alleAufgaben) : null;
   const personen = (useTabelle("einstellungen", "Personen") ?? []).filter((p) => p.Aktiv !== false);
   const [zeige, setZeige] = useState<"offen" | "erledigt" | "alle">("offen");
   const [wer, setWer] = useState("");
@@ -22,7 +24,7 @@ export function Aufgaben() {
 
   const liste = aufgaben
     .filter((a) => (zeige === "alle" ? true : zeige === "erledigt" ? a.Erledigt === true : a.Erledigt !== true))
-    .filter((a) => !wer || teile(a.Wer).includes(wer))
+    .filter((a) => !wer || (wer === "privat" ? !!a.Privat : teile(a.Wer).includes(wer)))
     .sort(
       (a, b) =>
         Number(a.Erledigt === true) - Number(b.Erledigt === true) ||
@@ -52,6 +54,7 @@ export function Aufgaben() {
                 {String(p.Anzeigename ?? p.Kuerzel)}
               </option>
             ))}
+            <option value="privat">🔒 nur private</option>
           </select>
         </div>
         <ul class="aufgaben">
@@ -68,7 +71,9 @@ export function Aufgaben() {
                   {a.Beschreibung && <div class="leise klein"><Txt t={a.Beschreibung} /></div>}
                 </div>
                 <div class="aufgabe-meta">
-                  {teile(a.Wer).length === personen.length && personen.length > 1 ? "beide" : teile(a.Wer).map((w) => pName.get(w) ?? w).join(", ")}
+                  {a.Privat ? (
+                    <span class="etikett" title="Nur du siehst diese Aufgabe in der App">🔒 privat</span>
+                  ) : teile(a.Wer).length === personen.length && personen.length > 1 ? "beide" : teile(a.Wer).map((w) => pName.get(w) ?? w).join(", ")}
                   {a.Immer === true ? <span class="etikett">immer</span> : f && <span class={"faellig " + stand}>{mitWochentag(f)}</span>}
                   <button type="button" class="knopf klein-knopf" onClick={() => setBearbeite(a)}>✎</button>
                   <Bestaetigen frage="Aufgabe löschen?" onJa={() => void loeschen("organisation", "Aufgaben", a)}>✕</Bestaetigen>
@@ -93,6 +98,7 @@ function AufgabeForm(p: { alt: Zeile | null; personen: Zeile[]; fertig: () => vo
   const [wer, setWer] = useState<string[]>(a ? teile(a.Wer) : []);
   const [faellig, setFaellig] = useState(a?.Faellig ? String(a.Faellig) : "");
   const [immer, setImmer] = useState(a?.Immer === true);
+  const [privat, setPrivat] = useState(!!a?.Privat);
   const beschrFeld = useRef<HTMLInputElement>(null);
 
   const speichern = async (e: Event) => {
@@ -105,6 +111,8 @@ function AufgabeForm(p: { alt: Zeile | null; personen: Zeile[]; fertig: () => vo
       Wer: wer.join(";") || null,
       Faellig: immer ? null : faellig || null,
       Immer: immer,
+      Privat: privat ? String(a?.Privat || ich()) : null,
+      ...(privat ? { Wer: String(a?.Privat || ich()) } : {}),
     };
     try {
       if (a) {
@@ -116,6 +124,7 @@ function AufgabeForm(p: { alt: Zeile | null; personen: Zeile[]; fertig: () => vo
         setBeschr("");
         setFaellig("");
         setImmer(false);
+        setPrivat(false);
       }
     } catch {
       /* Meldung aus dem Store */
@@ -138,11 +147,16 @@ function AufgabeForm(p: { alt: Zeile | null; personen: Zeile[]; fertig: () => vo
         <LinkKnopf feld={beschrFeld} wert={beschr} setWert={setBeschr} />
       </div>
       <div class="zeile">
-        <WertWahl
-          werte={p.personen.map((x) => ({ wert: String(x.Kuerzel), label: String(x.Anzeigename ?? x.Kuerzel) }))}
-          gewaehlt={wer}
-          onChange={setWer}
-        />
+        {!privat && (
+          <WertWahl
+            werte={p.personen.map((x) => ({ wert: String(x.Kuerzel), label: String(x.Anzeigename ?? x.Kuerzel) }))}
+            gewaehlt={wer}
+            onChange={setWer}
+          />
+        )}
+        <label class="klein" title="Nur du siehst die Aufgabe in der App. Achtung: In der Excel-Datei steht sie trotzdem.">
+          <input type="checkbox" checked={privat} onChange={(e) => setPrivat((e.target as HTMLInputElement).checked)} /> 🔒 privat
+        </label>
         <label class="klein">
           fällig <input type="date" value={faellig} disabled={immer} onInput={(e) => setFaellig((e.target as HTMLInputElement).value)} />
         </label>

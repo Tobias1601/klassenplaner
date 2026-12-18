@@ -14,6 +14,7 @@ import { NamensCheck } from "./NamensCheck";
 import { Aufraeumen, DatenschutzKarte } from "./Datenschutz";
 import { BUNDESLAENDER, freieTageAusText, schulfreieTage, type Bundesland } from "../../daten/ferien";
 import { mitWochentag } from "../../daten/datum";
+import { KalenderKarte } from "../Kalender";
 
 const TAGE = ["Mo", "Di", "Mi", "Do", "Fr"];
 
@@ -33,6 +34,7 @@ export function Einstellungen() {
         </p>
         <a class="knopf" href={link("links")}>Links umstellen</a>
       </section>
+      <KalenderKarte />
       <FerienEintragen />
       <Stundenplan />
       <Faecher />

@@ -88,7 +88,7 @@ async function laden(e: DateiEintrag): Promise<void> {
   GELADEN.set(e.id, { stand, html });
 }
 
-export function Werkzeuge() {
+export function Werkzeuge({ gross = false }: { gross?: boolean }) {
   const listen = useTabelle("einstellungen", "Listen");
   useTabelle("planer", "Lernwoerter"); // geladen halten für die Übergabe an die Werkzeuge
   const gemerkt = (listen ?? []).find((l) => l.Liste === WERKZEUGE_LISTE);
@@ -146,9 +146,9 @@ export function Werkzeuge() {
   };
 
   return (
-    <section class="karte">
+    <section class={"karte" + (gross ? " werkzeug-seite" : "")}>
       <div class="zeile">
-        <h2>Werkzeuge</h2>
+        {!gross && <h2>Werkzeuge</h2>}
         {ort && (
           <button type="button" class="knopf klein-knopf leise-knopf" title="Ordner neu einlesen" onClick={() => void einlesen()}>↻</button>
         )}

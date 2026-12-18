@@ -23,11 +23,15 @@ import { LinksUmziehen } from "./ansichten/LinksUmziehen";
 import { Aemter } from "./ansichten/Aemter";
 import { Gespraech } from "./ansichten/Gespraech";
 import { pfadLinksAufloesen } from "./pfadLinks";
+import { Werkzeuge } from "./Werkzeuge";
+import { kalenderJetzt } from "./Kalender";
+import { Seite } from "./gemeinsam";
 
 const NAV: [string, string][] = [
   ["heute", "Heute"],
   ["woche", "Woche"],
   ["aufgaben", "Aufgaben"],
+  ["werkzeuge", "Werkzeuge"],
   ["beobachtungen", "Beobachtungen"],
   ["hausuebung", "Hausübung"],
   ["leistungen", "Leistungen"],
@@ -52,6 +56,12 @@ function Ansicht() {
   switch (seite) {
     case "aemter":
       return <Aemter />;
+    case "werkzeuge":
+      return (
+        <Seite titel="Werkzeuge">
+          <Werkzeuge gross />
+        </Seite>
+      );
     case "gespraech":
       return <Gespraech kuerzel={rest[0] ?? null} />;
     case "woche":
@@ -106,7 +116,14 @@ export function App() {
   useEffect(() => {
     if (phase.value !== "bereit") return;
     const t = window.setTimeout(() => void pfadLinksAufloesen().catch(() => undefined), 2500);
-    return () => window.clearTimeout(t);
+    // eigener Outlook-Kalender (nur wenn diese Person ihn verbunden hat): beim Start und dann jede halbe Stunde
+    const k = window.setTimeout(() => void kalenderJetzt(true), 6000);
+    const kAlle = window.setInterval(() => void kalenderJetzt(true), 30 * 60 * 1000);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(k);
+      window.clearInterval(kAlle);
+    };
   }, [phase.value]);
 
   // Namen nach einer Weile ohne Bedienung ausblenden (z. B. Laptop offen im Klassenzimmer)

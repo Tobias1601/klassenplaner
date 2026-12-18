@@ -200,7 +200,7 @@ Allgemeine Regeln:
 
 | Blatt | Spalten |
 |---|---|
-| `Aufgaben` | `ID`, `Erledigt`, `Prioritaet`, `Wer` (Personen-Kürzel, mehrere mit `;` = beide), `Aufgabe`, `Beschreibung`, `Faellig` (Datum, leer + `Immer` = WAHR für Daueraufgaben), `Immer`, `ErledigtAm`, … |
+| `Aufgaben` | `ID`, `Erledigt`, `Prioritaet`, `Wer` (Personen-Kürzel, mehrere mit `;` = beide), `Aufgabe`, `Beschreibung`, `Faellig` (Datum, leer + `Immer` = WAHR für Daueraufgaben), `Immer`, `ErledigtAm`, `Privat` (Kürzel der Person, die sie angelegt hat – die App zeigt die Aufgabe nur ihr; in Excel bleibt sie sichtbar), … |
 | `Sitzplaene` | `ID`, `Titel`, `GueltigAb` |
 | `Sitzplaetze` | `ID`, `PlanID`, `Gruppe`, `Platz`, `Kind` |
 | `Sitzregeln` | `ID`, `Art` (nachbar / gruppe / tisch), `Kinder` (Kürzel; getrennt), `Gruppen`, `Notiz` |

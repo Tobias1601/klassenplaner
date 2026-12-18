@@ -328,8 +328,17 @@ input[type="search"] { width: auto; min-width: 160px; }
 .einfach li .klein-knopf:hover { color: var(--fehler); border-color: var(--linie); }
 .einfach li { flex-wrap: nowrap; }
 .einfach li > .etikett { flex-shrink: 0; }
-.raster.heute-raster { grid-template-columns: minmax(380px, 1.6fr) minmax(260px, 1fr) minmax(260px, 1fr); }
-@media (max-width: 1200px) { .raster.heute-raster { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); } }
+/* Heute: oben Schnellzugriff als Leiste, dann Stunden | Aufgaben + Termine, unten Klasse (Ämter, Lücken) */
+.heute-raster { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; align-items: start; }
+.heute-spalte { display: flex; flex-direction: column; gap: 1rem; }
+.heute-unten { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+.heute-raster .karte, .heute-unten .karte, .schnell-leiste { padding: 0.8rem 1rem; }
+.heute-raster h2, .heute-unten h2, .schnell-leiste h2 { font-size: 0.95rem; margin-bottom: 0.5rem; }
+.schnell-leiste .kacheln { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.schnell-leiste .kachel { flex-direction: row; align-items: center; padding: 0.35rem 0.65rem; font-size: 0.88rem; }
+.schnell-leiste .kachel > .leise.klein { display: none; }
+.schnell-leiste h2 { margin-bottom: 0.4rem; }
+@media (max-width: 900px) { .heute-raster { grid-template-columns: 1fr; } }
 h2 a { color: inherit; text-decoration: none; }
 h2 a:hover { color: var(--akzent); }
 h2 a::after { content: " →"; color: var(--leise); font-weight: 400; }
@@ -667,3 +676,14 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .tisch-titel:hover { text-decoration: underline; }
 .tisch-tausch { width: auto; padding: 0.15rem 0.3rem; margin-right: 0.3rem; }
 @media print { .tisch-titel { text-decoration: none; } }
+
+/* Werkzeuge als eigene Seite: größere Kacheln */
+.werkzeug-seite .kacheln { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.werkzeug-seite .kachel { min-height: 4.2rem; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; text-align: center; }
+
+/* Woche: lange Texte in Stunden gekürzt, „mehr“ klappt auf */
+.stundenzelle .text.gekuerzt { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mehr-knopf { align-self: flex-start; border: 0; background: none; padding: 0; font-size: 0.75rem; color: var(--akzent); cursor: pointer; }
+.mehr-knopf:hover { text-decoration: underline; }
+.texte-kurz { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.8rem; cursor: pointer; }
+@media print { .stundenzelle .text.gekuerzt { display: block; -webkit-line-clamp: unset; overflow: visible; } .mehr-knopf, .texte-kurz { display: none; } }

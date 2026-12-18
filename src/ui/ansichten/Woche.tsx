@@ -1,3 +1,4 @@
+import { signal } from "@preact/signals";
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { heute, kalenderwoche, kurz, montagDerSW, mitWochentag, plusTage, schulwoche, WOCHENTAGE } from "../../daten/datum";
@@ -92,6 +93,19 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
         <button type="button" role="tab" aria-selected={ansicht === "stunden"} class={"knopf" + (ansicht === "stunden" ? " haupt" : "")} onClick={() => setAnsicht("stunden")}>Stunden</button>
         <button type="button" role="tab" aria-selected={ansicht === "planung"} class={"knopf" + (ansicht === "planung" ? " haupt" : "")} onClick={() => setAnsicht("planung")}>Planung</button>
       </div>
+      {ansicht === "stunden" && (
+        <label class="klein leise texte-kurz" title="Lange Texte in den Stunden auf 3 Zeilen kürzen – „mehr“ klappt eine Stunde auf">
+          <input
+            type="checkbox"
+            checked={textKurz.value}
+            onChange={(e) => {
+              textKurz.value = (e.target as HTMLInputElement).checked;
+              localStorage.setItem(KURZ, textKurz.value ? "ja" : "nein"); // nur die Ansicht
+            }}
+          />{" "}
+          lange Texte kürzen
+        </label>
+      )}
       {ansicht === "planung" ? (
         <Wochenplan sw={sw} stunden={stunden.filter((x) => tage.includes(String(x.Datum)))} />
       ) : (
@@ -267,12 +281,43 @@ function StundenZelle(p: {
         </button>
       )}
       {zeige && p.thema && <ThemaFenster t={p.thema} fachName={p.fachName} schliessen={() => setZeige(false)} />}
-      {z.text && (
-        <span class="text">
-          <Txt t={z.text} />
-        </span>
-      )}
+      {z.text && <ZellText text={z.text} />}
     </div>
+  );
+}
+
+const KURZ = "p4d-woche-kurz";
+/** Lange Texte in den Stunden auf 3 Zeilen kürzen (nur die Ansicht, pro Gerät gemerkt). */
+const textKurz = signal(localStorage.getItem(KURZ) !== "nein");
+
+/** Text einer Stunde: gekürzt mit „mehr“, wenn er länger ist. */
+function ZellText({ text }: { text: unknown }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [auf, setAuf] = useState(false);
+  const [lang, setLang] = useState(false);
+  const kurz = textKurz.value && !auf;
+  useEffect(() => {
+    const el = ref.current;
+    if (el && kurz) setLang(el.scrollHeight > el.clientHeight + 2);
+  }, [text, kurz]);
+  return (
+    <>
+      <span ref={ref} class={"text" + (kurz ? " gekuerzt" : "")}>
+        <Txt t={text} />
+      </span>
+      {textKurz.value && (lang || auf) && (
+        <button
+          type="button"
+          class="mehr-knopf"
+          onClick={(e) => {
+            e.stopPropagation();
+            setAuf(!auf);
+          }}
+        >
+          {auf ? "weniger ▴" : "mehr ▾"}
+        </button>
+      )}
+    </>
   );
 }
 

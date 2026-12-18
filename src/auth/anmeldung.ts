@@ -59,3 +59,31 @@ export async function zugriffstoken(): Promise<string> {
     throw e;
   }
 }
+
+/** Zusätzliche Berechtigung nur für den eigenen Outlook-Kalender – wird erst abgefragt, wenn man ihn verbindet. */
+export const KALENDER_SCOPES = ["Calendars.ReadWrite"];
+
+/** Token für den Kalender, ohne Rückfrage. null = noch nicht erlaubt (dann kalenderErlauben()). */
+export async function kalenderToken(): Promise<string> {
+  const a = app();
+  const account = a.getActiveAccount();
+  if (!account) throw new Error("Nicht angemeldet.");
+  const r = await a.acquireTokenSilent({ scopes: KALENDER_SCOPES, account });
+  return r.accessToken;
+}
+
+export async function kalenderErlaubt(): Promise<boolean> {
+  try {
+    await kalenderToken();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Einmalig: Microsoft fragt, ob die App den Kalender verwenden darf (Seite lädt danach neu). */
+export function kalenderErlauben(): Promise<void> {
+  const a = app();
+  const account = a.getActiveAccount() ?? undefined;
+  return a.acquireTokenRedirect({ scopes: KALENDER_SCOPES, account });
+}
