@@ -73,9 +73,9 @@ export function ChatEinfuegen({ sw }: { sw: number }) {
           for (const x of a.filter((x) => x.art === "loeschen")) await loeschen(DATEI[x.tabelle], x.tabelle, x.alt!, true).catch(() => fehler++);
           for (const tab of ["Wochenplan", "Stunden", "Verknuepfungen", "Lernwoerter"] as const) {
             const neue = a.filter((x) => x.art === "neu" && x.tabelle === tab).map((x) => x.zeile);
-            if (neue.length) await neu(DATEI[tab], tab, neue, true, "Chat").catch(() => (fehler += neue.length));
+            if (neue.length) await neu(DATEI[tab], tab, neue, true).catch(() => (fehler += neue.length));
           }
-          for (const x of a.filter((x) => x.art === "aendern")) await aendern(DATEI[x.tabelle], x.tabelle, x.alt!, x.zeile, true, "Chat").catch(() => fehler++);
+          for (const x of a.filter((x) => x.art === "aendern")) await aendern(DATEI[x.tabelle], x.tabelle, x.alt!, x.zeile, true).catch(() => fehler++);
         }),
       );
       melden(fehler ? "fehler" : "ok", fehler ? `Übernommen, aber ${fehler} Einträge gingen nicht – nochmal „Prüfen“ und übernehmen.` : "Aus dem Chat übernommen.");
@@ -92,7 +92,7 @@ export function ChatEinfuegen({ sw }: { sw: number }) {
 
   if (!offen) {
     return (
-      <button type="button" class="knopf klein-knopf" title="Planung aus einem Claude-Chat übernehmen" onClick={() => setOffen(true)}>
+      <button type="button" class="knopf klein-knopf" title="Planung aus einem Chat übernehmen" onClick={() => setOffen(true)}>
         Aus Chat einfügen
       </button>
     );

@@ -6,7 +6,7 @@ P4D Planer – sicher in die Excel-Tabellen der App schreiben (für Claude, nur 
 Byte für Byte erhalten. Vor jedem Schreiben: Sicherungskopie außerhalb von OneDrive, Prüfung,
 ob die Datei gerade in Excel offen ist, und Kindernamen → Kürzel (aus der Namensliste).
 
-  python3 p4d.py --ordner DATENORDNER info
+  python3 p4d.py --ordner DATENORDNER info                       (Schreiben braucht zusätzlich --ich KÜRZEL)
   python3 p4d.py --ordner DATENORDNER spalten Wochenplan
   python3 p4d.py --ordner DATENORDNER lesen Wochenplan --wo SW=15 [--wo Fach=M] [--spalten Fach,Teil,Thema]
   echo '[{"SW":15,"Fach":"M","Teil":"1","Thema":"Winkel"}]' | python3 p4d.py --ordner DATENORDNER neu Wochenplan
@@ -30,7 +30,7 @@ import zipfile
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = json.load(open(os.path.join(HIER, "schema.json"), encoding="utf-8"))
-VON = "Claude"
+VON = None  # eigenes Personen-Kürzel (--ich / P4D_ICH) – wie bei Einträgen in der App
 GESPERRT = {"Kinder"}  # Namensliste: nie lesen oder schreiben
 SICHERUNG = os.path.join(os.path.expanduser("~"), ".p4d-sicherung")
 NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -331,6 +331,19 @@ def jetzt():
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
 
+def ich_pruefen(ordner):
+    """GeaendertVon = eigenes Kürzel aus „Personen“ – so sehen die Einträge aus wie selbst in der App gemacht."""
+    if not VON:
+        fehler("Wer schreibt? --ich KÜRZEL angeben (oder P4D_ICH) – das eigene Kürzel aus der Tabelle „Personen“.")
+    pfad = datei_suchen(ordner, "1_Übersicht.xlsx")
+    if pfad:
+        m = Mappe(pfad)
+        if "Personen" in m.tabellen:
+            kuerzel = {str(w.get("Kuerzel") or "").strip() for _, w in m.zeilen("Personen")} - {""}
+            if kuerzel and VON not in kuerzel:
+                fehler(f"„{VON}“ steht nicht in „Personen“. Vorhanden: {', '.join(sorted(kuerzel))}")
+
+
 def vorbereiten(pfad):
     ordner, name = os.path.split(pfad)
     if os.path.exists(os.path.join(ordner, "~$" + name)):
@@ -394,6 +407,7 @@ def schuetzen(schutz, werte, typen):
 
 
 def cmd_neu(ordner, name, zeilen):
+    ich_pruefen(ordner)
     datei, typen = tabelle_info(name)
     pfad = datei_finden(ordner, datei)
     schutz = Schutz(ordner)
@@ -455,6 +469,7 @@ def zeile_finden(m, t, name, id_):
 
 
 def cmd_aendern(ordner, name, id_, werte):
+    ich_pruefen(ordner)
     datei, typen = tabelle_info(name)
     pfad = datei_finden(ordner, datei)
     schutz = Schutz(ordner)
@@ -479,6 +494,7 @@ def cmd_aendern(ordner, name, id_, werte):
 
 
 def cmd_loeschen(ordner, name, id_):
+    ich_pruefen(ordner)
     datei, _ = tabelle_info(name)
     pfad = datei_finden(ordner, datei)
     vorbereiten(pfad)
@@ -553,6 +569,7 @@ def cmd_lesen(ordner, name, wo, spalten):
 def main():
     p = argparse.ArgumentParser(description="P4D Planer: Excel-Tabellen sicher lesen und schreiben")
     p.add_argument("--ordner", default=os.environ.get("P4D_ORDNER"), help="Datenordner (mit Namensliste.xlsx)")
+    p.add_argument("--ich", default=os.environ.get("P4D_ICH"), help="eigenes Kürzel aus „Personen“ (für GeaendertVon)")
     sub = p.add_subparsers(dest="befehl", required=True)
     sub.add_parser("info")
     s = sub.add_parser("spalten")
@@ -570,6 +587,8 @@ def main():
     s.add_argument("tabelle")
     s.add_argument("id")
     a = p.parse_args()
+    global VON
+    VON = (a.ich or "").strip() or None
     if a.befehl == "spalten":
         datei, typen = tabelle_info(a.tabelle)
         print(json.dumps({"datei": datei, "spalten": typen}, ensure_ascii=False, indent=1))

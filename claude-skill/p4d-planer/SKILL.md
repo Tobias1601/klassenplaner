@@ -22,6 +22,10 @@ find ~/Library/CloudStorage -maxdepth 7 -name Namensliste.xlsx -not -path "*/.*"
 Mehrere Treffer → kurz nachfragen. Den Ordner dann immer mit `--ordner` übergeben (oder `export P4D_ORDNER=…`).
 **Den vollen Pfad nicht in Antworten wiederholen** (er kann den Schulnamen enthalten).
 
+**Wer schreibt?** Einmal `lesen Personen --spalten Kuerzel,Anzeigename` und fragen, welches Kürzel der Person gehört
+(oder aus dem Gespräch/Gedächtnis übernehmen). Dann `export P4D_ICH=<Kürzel>` (oder `--ich`). Das Skript trägt dieses Kürzel
+in `GeaendertVon` ein – die Einträge sehen aus wie selbst in der App gemacht. Nirgends „Claude“ in die Daten schreiben.
+
 ```bash
 python3 scripts/p4d.py --ordner "$P4D_ORDNER" info          # welche Tabellen es gibt
 python3 scripts/p4d.py spalten Wochenplan                    # Spalten und Typen einer Tabelle
@@ -43,7 +47,7 @@ python3 scripts/p4d.py spalten Wochenplan                    # Spalten und Typen
    echo '{"Aufgabe2":"Buch S. 42"}' | python3 scripts/p4d.py --ordner "$P4D_ORDNER" aendern Wochenplan <ID>
    python3 scripts/p4d.py --ordner "$P4D_ORDNER" loeschen Aufgaben <ID>
    ```
-   `ID`, `GeaendertAm` und `GeaendertVon` („Claude“) setzt das Skript selbst.
+   `ID`, `GeaendertAm` und `GeaendertVon` (eigenes Kürzel) setzt das Skript selbst.
 4. **Kurz melden**, was eingetragen ist. In der App erscheint es nach dem Neuladen (OneDrive braucht oft ein paar Sekunden zum Hochladen).
 
 Fehlermeldung „in Excel geöffnet“ → bitten, die Datei in Excel zu schließen, dann nochmal.
@@ -54,6 +58,7 @@ Fehlermeldung „in Excel geöffnet“ → bitten, die Datei in Excel zu schlie�
   Schreibt man doch einen Namen, ersetzt das Skript ihn; bei mehrdeutigen Namen bricht es ab → nach dem Kürzel fragen.
 - `2_Lernbegleitung.xlsx` (Beobachtungen, Hausübung, Notizen, Prüfungen, Ergebnisse) nur, wenn ausdrücklich darum gebeten wird.
 - Nichts löschen oder überschreiben, ohne dass es gewünscht ist. Lieber ergänzen.
+- In keinen Text „Claude“, „KI“ o. Ä. schreiben (keine Hinweise wie „von Claude erstellt“).
 - Daten: `JJJJ-MM-TT`; Uhrzeit `HH:MM`; Wahrheitswerte `true`/`false`.
 
 ## 4. Die wichtigsten Tabellen (Datei `1_Übersicht.xlsx`)
