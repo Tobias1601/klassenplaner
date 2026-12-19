@@ -34,7 +34,6 @@ export function Einstellungen() {
         </p>
         <a class="knopf" href={link("links")}>Links umstellen</a>
       </section>
-      <KalenderKarte />
       <FerienEintragen />
       <Stundenplan />
       <Faecher />
@@ -43,6 +42,7 @@ export function Einstellungen() {
       <NamensCheck />
       <Aufraeumen />
       <DatenschutzTest />
+      <KalenderKarte />
     </Seite>
   );
 }

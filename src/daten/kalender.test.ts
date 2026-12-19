@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fingerabdruck, kalenderAbgleich, kalenderFehlerText, kalenderSoll, type KalenderDaten } from "./kalender";
+import { kalenderSoll, type KalenderDaten } from "./kalender";
 
 const basis: KalenderDaten = {
   termine: [
@@ -25,7 +25,7 @@ const basis: KalenderDaten = {
   mitStunden: false,
 };
 
-describe("Outlook-Kalender", () => {
+describe("Kalender-Einträge", () => {
   it("Termine: mit Uhrzeit 1 Stunde, sonst ganztägig; außerhalb des Zeitraums nicht", () => {
     const e = kalenderSoll(basis);
     expect(e.map((x) => [x.schluessel, x.titel, x.start, x.ende, x.ganztags])).toEqual([
@@ -41,28 +41,5 @@ describe("Outlook-Kalender", () => {
       ["stunde:2026-12-15:1", "Mathematik", "2026-12-15T08:00:00", "2026-12-15T08:50:00"],
     ]);
     expect(e[0].text).toBe("Thema: Geometrie\n\nRechte Winkel\nmit K03");
-  });
-
-  it("Fehler verständlich: Admin, abgelehnt, fehlende Erlaubnis, Graph, Netz", () => {
-    expect(kalenderFehlerText({ errorCode: "access_denied", message: "AADSTS90094: admin" })).toContain("Schul-IT muss");
-    expect(kalenderFehlerText({ errorCode: "access_denied", message: "AADSTS65004: declined" })).toContain("nicht erteilt");
-    expect(kalenderFehlerText({ name: "InteractionRequiredAuthError", message: "x" })).toContain("noch nicht erlaubt");
-    expect(kalenderFehlerText({ status: 403, code: "ErrorAccessDenied", message: "Datei" })).toContain("403, ErrorAccessDenied");
-    expect(kalenderFehlerText(new TypeError("Failed to fetch"))).toContain("Keine Verbindung");
-    expect(kalenderFehlerText(new Error("3 Einträge …"))).toBe("3 Einträge …");
-  });
-
-  it("Abgleich: neu, geändert, unverändert, entfernt, doppelt", () => {
-    const soll = kalenderSoll(basis);
-    const [a, b, c] = soll;
-    const r = kalenderAbgleich(soll, [
-      { id: "x1", schluessel: a.schluessel, abdruck: fingerabdruck(a) },
-      { id: "x2", schluessel: b.schluessel, abdruck: "alt" },
-      { id: "x3", schluessel: "termin:geloescht", abdruck: "?" },
-      { id: "x4", schluessel: a.schluessel, abdruck: fingerabdruck(a) },
-    ]);
-    expect(r.neu).toEqual([c]);
-    expect(r.aendern.map((x) => x.id)).toEqual(["x2"]);
-    expect(r.weg.sort()).toEqual(["x3", "x4"]);
   });
 });

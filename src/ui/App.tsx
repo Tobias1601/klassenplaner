@@ -24,7 +24,6 @@ import { Aemter } from "./ansichten/Aemter";
 import { Gespraech } from "./ansichten/Gespraech";
 import { pfadLinksAufloesen } from "./pfadLinks";
 import { Werkzeuge } from "./Werkzeuge";
-import { kalenderJetzt } from "./Kalender";
 import { Seite } from "./gemeinsam";
 
 const NAV: [string, string][] = [
@@ -116,13 +115,8 @@ export function App() {
   useEffect(() => {
     if (phase.value !== "bereit") return;
     const t = window.setTimeout(() => void pfadLinksAufloesen().catch(() => undefined), 2500);
-    // eigener Outlook-Kalender (nur wenn diese Person ihn verbunden hat): beim Start und dann jede halbe Stunde
-    const k = window.setTimeout(() => void kalenderJetzt(true), 6000);
-    const kAlle = window.setInterval(() => void kalenderJetzt(true), 30 * 60 * 1000);
     return () => {
       window.clearTimeout(t);
-      window.clearTimeout(k);
-      window.clearInterval(kAlle);
     };
   }, [phase.value]);
 

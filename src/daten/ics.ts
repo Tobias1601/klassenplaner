@@ -1,4 +1,4 @@
-/** Kalenderdatei (.ics) zum Selbst-Importieren – Ersatz, solange die Schule die direkte Outlook-Verbindung nicht freigibt. */
+/** Kalenderdatei (.ics) zum Selbst-Importieren in Outlook & Co. */
 import type { Ereignis } from "./kalender";
 
 const maskieren = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
