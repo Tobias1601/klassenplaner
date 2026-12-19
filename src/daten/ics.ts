@@ -1,4 +1,4 @@
-/** Kalenderdatei (.ics) zum Selbst-Importieren in Outlook & Co. */
+/** Kalenderdatei (.ics) */
 import type { Ereignis } from "./kalender";
 
 const maskieren = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");

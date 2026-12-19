@@ -1,4 +1,4 @@
-/** Termine (und auf Wunsch Stunden) als Kalenderdatei herunterladen, zum Importieren in Outlook. Kinder nur als Kürzel. */
+/** Termine (und auf Wunsch Stunden) als Kalenderdatei (.ics) herunterladen. Kinder nur als Kürzel. */
 import { useState } from "preact/hooks";
 import { einstellen, einstellung } from "../ansicht";
 import { heute, plusTage } from "../daten/datum";
@@ -42,8 +42,7 @@ export function KalenderKarte() {
   const [busy, setBusy] = useState(false);
   return (
     <section class="karte" id="kalender">
-      <h2>Kalenderdatei</h2>
-      <p class="leise klein">Termine (4 Monate voraus) als Datei für Outlook. Sie aktualisiert sich nicht von selbst.</p>
+      <h2>Kalender</h2>
       <div class="zeile">
         <button
           type="button"
@@ -55,20 +54,12 @@ export function KalenderKarte() {
             setBusy(false);
           }}
         >
-          Kalenderdatei herunterladen
+          Herunterladen (.ics)
         </button>
         <label class="klein">
-          <input type="checkbox" checked={stunden} onChange={(x) => einstellen("kalenderStunden", (x.target as HTMLInputElement).checked)} /> auch meine Stunden (6 Wochen voraus)
+          <input type="checkbox" checked={stunden} onChange={(x) => einstellen("kalenderStunden", (x.target as HTMLInputElement).checked)} /> mit Stunden
         </label>
       </div>
-      <details class="klein">
-        <summary>So kommt sie in Outlook</summary>
-        <ol>
-          <li>Outlook im Browser → Kalender → „Kalender hinzufügen“ → „Leeren Kalender erstellen“, z. B. „P4D Planer“.</li>
-          <li>„Kalender hinzufügen“ → „Aus Datei hochladen“, Datei wählen und diesen Kalender auswählen.</li>
-          <li>Zum Aktualisieren: diesen Kalender löschen und beides mit einer neuen Datei wiederholen – so gibt es nichts doppelt.</li>
-        </ol>
-      </details>
     </section>
   );
 }
