@@ -6,6 +6,7 @@ import { signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 import { kalenderAblehnung, kalenderErlaubt, kalenderErlauben, kalenderToken } from "../auth/anmeldung";
 import { heute, plusTage } from "../daten/datum";
+import { icsDatei } from "../daten/ics";
 import { kalenderFehlerText, kalenderSoll } from "../daten/kalender";
 import { laden } from "../daten/store";
 import { GraphClient } from "../graph/client";
@@ -93,6 +94,23 @@ export function kalenderJetzt(still = false): Promise<void> {
 }
 
 const wann = (iso: string) => new Date(iso).toLocaleString("de-AT", { dateStyle: "short", timeStyle: "short" });
+
+/** Ohne Verbindung zu Outlook: Termine (und Stunden) als Datei zum Selbst-Importieren. Kinder nur als Kürzel. */
+async function dateiLaden(stunden: boolean) {
+  try {
+    const soll = await sollBerechnen(stunden);
+    if (!soll.length) return melden("info", "Es gibt gerade keine Einträge für den Kalender.");
+    const url = URL.createObjectURL(new Blob([icsDatei(soll, new Date())], { type: "text/calendar;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `P4D Planer ${heute()}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    melden("ok", `Kalenderdatei mit ${soll.length} Einträgen heruntergeladen.`);
+  } catch (x) {
+    melden("fehler", `Kalenderdatei: ${x instanceof Error ? x.message : String(x)}`);
+  }
+}
 
 export function KalenderKarte() {
   const [e, setE] = useState<Einstellung>(lesen);
@@ -219,6 +237,21 @@ export function KalenderKarte() {
           </div>
         </>
       )}
+      <details class="klein">
+        <summary>Ohne Freigabe: Kalenderdatei herunterladen</summary>
+        <p>
+          Für den Fall, dass Microsoft eine Administratorgenehmigung verlangt. Die Datei enthält Termine (4 Monate voraus)
+          {e.stunden ? " und deine Stunden (6 Wochen voraus)" : "; für deine Stunden oben „auch meine Stunden“ anhaken"}. Sie aktualisiert sich nicht von selbst.
+        </p>
+        <button type="button" class="knopf" onClick={() => void dateiLaden(e.stunden)}>
+          Kalenderdatei herunterladen
+        </button>
+        <ol>
+          <li>Outlook im Browser → Kalender → „Kalender hinzufügen“ → „Leeren Kalender erstellen“, z. B. „P4D Datei“.</li>
+          <li>„Kalender hinzufügen“ → „Aus Datei hochladen“, Datei wählen und diesen Kalender auswählen.</li>
+          <li>Zum Aktualisieren: diesen Kalender löschen und beides mit einer neuen Datei wiederholen – so gibt es nichts doppelt.</li>
+        </ol>
+      </details>
     </section>
   );
 }

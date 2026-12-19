@@ -51,7 +51,7 @@ export function kalenderSoll(d: KalenderDaten): Ereignis[] {
     if (!imZeitraum(datum)) continue;
     const art = t(tm.Art);
     const text = t(tm.Text) || (art === "Schulfrei" ? "schulfrei" : "Termin");
-    const titel = art === "Frist" ? `Frist: ${text}` : art === "Schulfrei" ? `${text} (schulfrei)` : text;
+    const titel = art === "Frist" ? `Frist: ${text}` : art === "Schulfrei" && !/schulfrei/i.test(text) ? `${text} (schulfrei)` : text;
     const u = zeit(tm.Uhrzeit);
     aus.push(
       u
