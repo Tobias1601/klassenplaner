@@ -4,9 +4,9 @@
  */
 import { signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
-import { kalenderErlaubt, kalenderErlauben, kalenderToken } from "../auth/anmeldung";
+import { kalenderAblehnung, kalenderErlaubt, kalenderErlauben, kalenderToken } from "../auth/anmeldung";
 import { heute, plusTage } from "../daten/datum";
-import { kalenderSoll } from "../daten/kalender";
+import { kalenderFehlerText, kalenderSoll } from "../daten/kalender";
 import { laden } from "../daten/store";
 import { GraphClient } from "../graph/client";
 import { kalenderAbgleichen, kalenderLoeschen, KALENDER_NAME } from "../graph/kalender";
@@ -15,7 +15,12 @@ import { kontoName, melden, speicher } from "../zustand";
 interface Einstellung {
   an: boolean;
   stunden: boolean;
+  /** letztes Mal, dass alles geklappt hat */
   zuletzt: string;
+  /** so viele Einträge standen danach im Kalender */
+  anzahl?: number;
+  /** Fehler beim letzten Versuch, sonst leer */
+  fehler?: string;
 }
 const schluessel = () => `p4d-kalender:${speicher.value?.bearbeiter ?? ""}`;
 const lesen = (): Einstellung => {
@@ -29,6 +34,7 @@ const lesen = (): Einstellung => {
 const schreiben = (e: Einstellung) => localStorage.setItem(schluessel(), JSON.stringify(e));
 
 export const kalenderStand = signal<Einstellung | null>(null);
+const uebertraegt = signal(false);
 let laeuft: Promise<void> | null = null;
 const istDemo = () => sessionStorage.getItem("p4d-demo") === "an";
 
@@ -54,8 +60,16 @@ export function kalenderJetzt(still = false): Promise<void> {
   const e = lesen();
   kalenderStand.value = e;
   if (!e.an) return Promise.resolve();
+  uebertraegt.value = true;
+  // am Ende neu lesen: Häkchen oder „Trennen“ können sich währenddessen geändert haben
+  const merken = (x: Partial<Einstellung>) => {
+    const neu = { ...lesen(), ...x };
+    schreiben(neu);
+    kalenderStand.value = neu;
+  };
   laeuft = (async () => {
     try {
+      if (kalenderAblehnung && still) throw kalenderAblehnung;
       const soll = await sollBerechnen(e.stunden);
       if (istDemo()) {
         if (!still) melden("info", `Demo: ${soll.length} Einträge würden in den Kalender „${KALENDER_NAME}“ geschrieben.`);
@@ -64,17 +78,21 @@ export function kalenderJetzt(still = false): Promise<void> {
         if (!still || r.neu + r.geaendert + r.geloescht > 0)
           melden("ok", `Outlook-Kalender aktuell (${r.neu} neu, ${r.geaendert} geändert, ${r.geloescht} entfernt).`, still ? 3000 : undefined);
       }
-      const neu = { ...e, zuletzt: new Date().toISOString() };
-      schreiben(neu);
-      kalenderStand.value = neu;
+      merken({ zuletzt: new Date().toISOString(), anzahl: soll.length, fehler: "" });
     } catch (x) {
-      if (!still) melden("fehler", `Kalender: ${x instanceof Error ? x.message : String(x)}`);
+      const text = kalenderFehlerText(x);
+      merken({ fehler: text });
+      // von selbst nur melden, wenn es noch nie geklappt hat – sonst steht es in der Karte
+      if (!still || !e.zuletzt) melden("fehler", `Outlook-Kalender: ${text}`);
     } finally {
+      uebertraegt.value = false;
       laeuft = null;
     }
   })();
   return laeuft;
 }
+
+const wann = (iso: string) => new Date(iso).toLocaleString("de-AT", { dateStyle: "short", timeStyle: "short" });
 
 export function KalenderKarte() {
   const [e, setE] = useState<Einstellung>(lesen);
@@ -94,10 +112,10 @@ export function KalenderKarte() {
   };
 
   const einschalten = async () => {
-    setzen({ ...e, an: true });
-    if (!erlaubt) {
+    setzen({ ...e, an: true, fehler: "" });
+    if (erlaubt === false) {
       // Microsoft fragt einmal nach der Erlaubnis; danach geht es von selbst weiter
-      await kalenderErlauben();
+      await kalenderErlauben().catch((x: unknown) => setzen({ ...e, an: true, fehler: kalenderFehlerText(x) }));
       return;
     }
     setBusy(true);
@@ -106,14 +124,14 @@ export function KalenderKarte() {
   };
 
   const ausschalten = async (loeschen: boolean) => {
-    setzen({ ...e, an: false });
+    setzen({ ...e, an: false, zuletzt: "", anzahl: undefined, fehler: "" });
     if (!loeschen) return melden("ok", "Kalender wird nicht mehr aktualisiert. Er bleibt in Outlook, bis du ihn löschst.");
     if (istDemo()) return melden("info", "Demo: Der Kalender würde gelöscht.");
     try {
       const weg = await kalenderLoeschen(new GraphClient(kalenderToken));
       melden("ok", weg ? `Kalender „${KALENDER_NAME}“ gelöscht.` : "Es gab keinen Kalender zum Löschen.");
     } catch (x) {
-      melden("fehler", `Kalender: ${x instanceof Error ? x.message : String(x)}`);
+      melden("fehler", `Outlook-Kalender: ${kalenderFehlerText(x)}`);
     }
   };
 
@@ -152,14 +170,32 @@ export function KalenderKarte() {
             />{" "}
             auch meine Stunden
           </label>
-          <p class="klein">
-            ✓ verbunden{e.zuletzt ? ` · zuletzt aktualisiert ${new Date(e.zuletzt).toLocaleString("de-AT", { dateStyle: "short", timeStyle: "short" })}` : ""}
-          </p>
+          <div class="klein" role="status">
+            {uebertraegt.value ? (
+              <p>Wird gerade übertragen … Planer bitte offen lassen.</p>
+            ) : erlaubt === false ? (
+              <p class="fehler-text">
+                ✗ Nicht verbunden: Die Erlaubnis von Microsoft fehlt.{e.fehler && !/noch nicht erlaubt/.test(e.fehler) ? ` ${e.fehler}` : ""}
+              </p>
+            ) : e.fehler ? (
+              <p class="fehler-text">✗ Letzter Versuch fehlgeschlagen: {e.fehler}</p>
+            ) : e.zuletzt ? (
+              <p>✓ Übertragen: {e.anzahl !== undefined ? `${e.anzahl} Einträge · ` : ""}{wann(e.zuletzt)}</p>
+            ) : (
+              <p>Noch nichts übertragen. Startet gleich von selbst oder mit „Jetzt aktualisieren“.</p>
+            )}
+            {!uebertraegt.value && (erlaubt === false || e.fehler) && e.zuletzt && <p class="leise">Zuletzt geklappt: {wann(e.zuletzt)}</p>}
+          </div>
           <div class="zeile">
+            {erlaubt === false && (
+              <button type="button" class="knopf haupt" onClick={() => void einschalten()}>
+                Erlaubnis erteilen
+              </button>
+            )}
             <button
               type="button"
               class="knopf"
-              disabled={busy}
+              disabled={busy || uebertraegt.value || erlaubt === false}
               onClick={async () => {
                 setBusy(true);
                 await kalenderJetzt();

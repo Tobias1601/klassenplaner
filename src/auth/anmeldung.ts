@@ -7,6 +7,11 @@ import { KONFIG, redirectUri } from "../konfig";
 
 let pca: PublicClientApplication | null = null;
 
+/** gemerkt, solange Microsoft nach der Kalender-Erlaubnis fragt */
+const KALENDER_FRAGE = "p4d-kalender-frage";
+/** Fehler, mit dem Microsoft von der Kalender-Frage zurückkam (abgelehnt, Admin-Freigabe nötig …) */
+export let kalenderAblehnung: unknown = null;
+
 function app(): PublicClientApplication {
   if (!pca) throw new Error("Anmeldung ist noch nicht bereit.");
   return pca;
@@ -28,7 +33,14 @@ export async function anmeldungVorbereiten(): Promise<AccountInfo | null> {
     cache: { cacheLocation: "sessionStorage" },
   });
   await pca.initialize();
-  const ergebnis = await pca.handleRedirectPromise({ navigateToLoginRequestUrl: false });
+  const kalenderFrage = sessionStorage.getItem(KALENDER_FRAGE) !== null;
+  sessionStorage.removeItem(KALENDER_FRAGE);
+  const ergebnis = await pca.handleRedirectPromise({ navigateToLoginRequestUrl: false }).catch((e: unknown) => {
+    // Kalender abgelehnt oder Admin-Freigabe nötig: Der Planer selbst soll trotzdem starten
+    if (!kalenderFrage || !pca!.getAllAccounts().length) throw e;
+    kalenderAblehnung = e;
+    return null;
+  });
   if (ergebnis?.account) pca.setActiveAccount(ergebnis.account);
   const konto = pca.getActiveAccount() ?? pca.getAllAccounts()[0] ?? null;
   if (konto) pca.setActiveAccount(konto);
@@ -76,8 +88,8 @@ export async function kalenderErlaubt(): Promise<boolean> {
   try {
     await kalenderToken();
     return true;
-  } catch {
-    return false;
+  } catch (e) {
+    return !(e instanceof InteractionRequiredAuthError); // z. B. kein Internet heißt nicht „nicht erlaubt“
   }
 }
 
@@ -85,5 +97,6 @@ export async function kalenderErlaubt(): Promise<boolean> {
 export function kalenderErlauben(): Promise<void> {
   const a = app();
   const account = a.getActiveAccount() ?? undefined;
+  sessionStorage.setItem(KALENDER_FRAGE, "ja");
   return a.acquireTokenRedirect({ scopes: KALENDER_SCOPES, account });
 }

@@ -101,6 +101,25 @@ export function fingerabdruck(e: Ereignis): string {
   return h.toString(36);
 }
 
+/** Verständlicher Text zu einem Fehler beim Verbinden oder Übertragen (Microsoft-Anmeldung, Graph, Netz). */
+export function kalenderFehlerText(x: unknown): string {
+  const f = (x ?? {}) as { status?: number; code?: string; errorCode?: string; name?: string; message?: string };
+  const alles = `${f.errorCode ?? ""} ${f.code ?? ""} ${f.message ?? String(x)}`;
+  const kennung = /AADSTS\d+/.exec(alles)?.[0];
+  const mit = (s: string) => (kennung ? `${s} (${kennung})` : s);
+  if (/AADSTS(90094|90095|900941)\b/.test(alles)) return mit("Die Schul-IT muss die App für den Kalender erst freigeben.");
+  if (/access_denied|user_cancelled|AADSTS65004/.test(alles))
+    return mit("Die Erlaubnis wurde nicht erteilt. Stand dort „Administratorgenehmigung erforderlich“, muss die Schul-IT die App freigeben.");
+  if (f.name === "InteractionRequiredAuthError" || /consent_required|interaction_required|AADSTS65001/.test(alles))
+    return mit("Microsoft hat den Kalender noch nicht erlaubt.");
+  if (f.status === 401) return "Die Anmeldung ist abgelaufen. Bitte neu anmelden.";
+  if (f.status === 403) return `Outlook verweigert den Zugriff auf den Kalender (403${f.code ? ", " + f.code : ""}).`;
+  if (f.status === 404) return `Outlook findet den Kalender oder das Postfach nicht (404${f.code ? ", " + f.code : ""}).`;
+  if (f.status) return `Outlook meldet einen Fehler (${f.status}${f.code ? ", " + f.code : ""}).`;
+  if (f.name === "TypeError" && /fetch|network|load failed/i.test(alles)) return "Keine Verbindung zu Microsoft.";
+  return f.message || String(x);
+}
+
 export interface IstEreignis {
   id: string;
   schluessel: string;
