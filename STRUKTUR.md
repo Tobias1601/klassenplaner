@@ -162,7 +162,7 @@ Allgemeine Regeln:
 | `Kompetenzen` | `Kuerzel` (M1–M6), `Bereich`, `Kerntaetigkeit`, `Schluesselverben`, `Bedeutung`, `TypischeAufgaben`, `Abgrenzung` |
 | `Zeugnisbausteine` | `Kuerzel` (L1…A3), `Teil`, `Aussage`, `Kurzlabel`, `WoranBeobachtet`, `IdeenNextStep` |
 | `Personen` | `Kuerzel`, `Anzeigename`, `Konto` (Microsoft-Anmeldename, ordnet `GeaendertVon` zu), `Aktiv` |
-| `Listen` | `Liste`, `Wert`, `Reihenfolge` (Einschätzung, Priorität, Homeroom, Prüfungsart, Status, Termin-Art, Notiz-Art, Plus-Skala) |
+| `Listen` | `Liste`, `Wert`, `Reihenfolge` (Einschätzung, Priorität, Homeroom, Prüfungsart, Status, Termin-Art, Notiz-Art, Plus-Skala). Außerdem: `Werkzeuge` und `Raumplan` (gewählter Ort, `driveId⇥id⇥Name`) und `Ansicht:<Kürzel>` (Ansicht-Einstellungen eines Kontos als JSON, schreibt die App) |
 | `Ampel` | `Liste` (Prozent/HÜ), `Von`, `Bis`, `Farbe`, `Bezeichnung` |
 | `Schnellzugriff` | `ID`, `Spalte`, `Titel`, `ZielTyp` (Datei/URL/Ansicht), `Ziel`, `Reihenfolge` |
 

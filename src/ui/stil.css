@@ -682,8 +682,21 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .werkzeug-seite .kachel { min-height: 4.2rem; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; text-align: center; }
 
 /* Woche: lange Texte in Stunden gekürzt, „mehr“ klappt auf */
-.stundenzelle .text.gekuerzt { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.stundenzelle .text.gekuerzt, .stundenzelle .text.mass { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.text-rahmen { position: relative; flex: 1 1 auto; }
+.text-rahmen .text { line-height: 1.35; }
+.text-rahmen .mass { visibility: hidden; }
+.text-schicht { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+.text-schicht .text { flex: 0 0 auto; }
+.text-schicht .mehr-knopf { height: 18px; line-height: 18px; }
 .mehr-knopf { align-self: flex-start; border: 0; background: none; padding: 0; font-size: 0.75rem; color: var(--akzent); cursor: pointer; }
 .mehr-knopf:hover { text-decoration: underline; }
 .texte-kurz { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.8rem; cursor: pointer; }
-@media print { .stundenzelle .text.gekuerzt { display: block; -webkit-line-clamp: unset; overflow: visible; } .mehr-knopf, .texte-kurz { display: none; } }
+.ansicht-schalter { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.3rem; }
+/* Raumplan in der Woche */
+.raeume { display: flex; flex-wrap: wrap; gap: 0.2rem 0.3rem; font-size: 0.72rem; margin-top: 0.1rem; }
+.raum { border-radius: 4px; padding: 0 0.3rem; border: 1px solid var(--linie); overflow-wrap: anywhere; }
+.raum.frei { color: var(--text); border-color: #4caf6e; }
+.raum.belegt { color: var(--leise); background: color-mix(in srgb, var(--leise) 18%, transparent); }
+.raumplan-knoepfe { display: inline-flex; gap: 0.5rem; margin-left: 0.4rem; }
+@media print { .text-rahmen { padding-bottom: 0 !important; } .stundenzelle .text.mass { visibility: visible; display: block; -webkit-line-clamp: unset; overflow: visible; } .text-schicht, .raumplan-knoepfe { display: none; } .mehr-knopf, .texte-kurz { display: none; } }

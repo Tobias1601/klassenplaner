@@ -36,15 +36,16 @@ const istDemo = () => sessionStorage.getItem("p4d-demo") === "an";
 const zeitraum = () => ({ von: plusTage(heute(), -14), bis: plusTage(heute(), 120) });
 
 async function sollBerechnen(stunden: boolean) {
-  const [termine, raster, plan, st, faecher] = await Promise.all([
+  const [termine, raster, plan, st, faecher, themen] = await Promise.all([
     laden("planer", "Termine"),
     laden("einstellungen", "Stundenraster"),
     laden("einstellungen", "Stundenplan"),
     laden("planer", "Stunden"),
     laden("einstellungen", "Faecher"),
+    stunden ? laden("planer", "Wochenplan") : [],
   ]);
   const { von, bis } = zeitraum();
-  return kalenderSoll({ termine, raster, plan, stunden: st, faecher, von, bis, mitStunden: stunden, stundenBis: plusTage(heute(), 42) });
+  return kalenderSoll({ termine, raster, plan, stunden: st, faecher, themen, von, bis, mitStunden: stunden, stundenBis: plusTage(heute(), 42) });
 }
 
 /** Abgleichen, wenn eingeschaltet. still = beim Start, ohne „OK“-Meldung. */

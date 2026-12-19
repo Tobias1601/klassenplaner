@@ -23,6 +23,8 @@ export interface KalenderDaten {
   plan: Zeile[];
   stunden: Zeile[];
   faecher: Zeile[];
+  /** Tabelle „Wochenplan“ – für den Namen des verknüpften Themas */
+  themen?: Zeile[];
   von: string;
   bis: string;
   mitStunden: boolean;
@@ -73,11 +75,13 @@ export function kalenderSoll(d: KalenderDaten): Ereignis[] {
         const fach = t(e?.Fach) || t(p?.Fach);
         const markiert = e?.Fach ? e.Markiert === true : e?.Markiert === true || p?.Markiert === true;
         if (!fach || markiert) continue; // nur Stunden, die man selbst hält
-        const text = t(e?.Text);
+        // Titel = nur das Fach; Thema und eigener Text stehen in der Beschreibung
+        const thema = e?.ThemaID ? t(d.themen?.find((z) => t(z.ID) === t(e.ThemaID))?.Thema) : "";
+        const text = [thema && `Thema: ${thema}`, t(e?.Text)].filter(Boolean).join("\n\n");
         const name = fachName.get(fach) ?? fach;
         aus.push({
           schluessel: `stunde:${tag}:${nr}`,
-          titel: e?.Entfaellt === true ? `entfällt: ${name}` : text ? `${name}: ${text.split("\n")[0].slice(0, 60)}` : name,
+          titel: e?.Entfaellt === true ? `entfällt: ${name}` : name,
           start: `${tag}T${beginn}:00`,
           ende: `${tag}T${ende}:00`,
           ganztags: false,

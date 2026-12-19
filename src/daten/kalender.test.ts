@@ -18,7 +18,7 @@ const basis: KalenderDaten = {
     { Wochentag: 2, Stunde: "2", Fach: "REL", Markiert: true },
     { Wochentag: 3, Stunde: "1", Fach: "D", Markiert: false },
   ],
-  stunden: [{ Datum: "2026-12-15", Stunde: "1", Fach: null, Markiert: false, Text: "Rechte Winkel\nmit K03", Entfaellt: false }],
+  stunden: [{ Datum: "2026-12-15", Stunde: "1", Fach: null, Markiert: false, Text: "Rechte Winkel\nmit K03", ThemaID: "w1", Entfaellt: false }],
   faecher: [{ Kuerzel: "M", Name: "Mathematik" }, { Kuerzel: "D", Name: "L1 - Deutsch" }],
   von: "2026-12-14",
   bis: "2026-12-20",
@@ -35,12 +35,12 @@ describe("Outlook-Kalender", () => {
     ]);
   });
 
-  it("Stunden: nur eigene (ohne *), nicht an schulfreien Tagen, Titel mit erster Textzeile", () => {
-    const e = kalenderSoll({ ...basis, mitStunden: true }).filter((x) => x.schluessel.startsWith("stunde"));
+  it("Stunden: nur eigene (ohne *), nicht an schulfreien Tagen, Titel = Fach, Thema und Text in der Beschreibung", () => {
+    const e = kalenderSoll({ ...basis, mitStunden: true, themen: [{ ID: "w1", Thema: "Geometrie" }] }).filter((x) => x.schluessel.startsWith("stunde"));
     expect(e.map((x) => [x.schluessel, x.titel, x.start, x.ende])).toEqual([
-      ["stunde:2026-12-15:1", "Mathematik: Rechte Winkel", "2026-12-15T08:00:00", "2026-12-15T08:50:00"],
+      ["stunde:2026-12-15:1", "Mathematik", "2026-12-15T08:00:00", "2026-12-15T08:50:00"],
     ]);
-    expect(e[0].text).toBe("Rechte Winkel\nmit K03");
+    expect(e[0].text).toBe("Thema: Geometrie\n\nRechte Winkel\nmit K03");
   });
 
   it("Abgleich: neu, geändert, unverändert, entfernt, doppelt", () => {

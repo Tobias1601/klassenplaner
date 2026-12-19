@@ -1,7 +1,8 @@
-import { signal } from "@preact/signals";
 import { createPortal } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
-import { heute, kalenderwoche, kurz, montagDerSW, mitWochentag, plusTage, schulwoche, WOCHENTAGE } from "../../daten/datum";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { einstellen, einstellung } from "../../ansicht";
+import { Raeume, raeumeFuer, RaumplanSchalter } from "../Raumplan";
+import { heute, kalenderwoche, kurz, montagDerSW, mitWochentag, plusTage, schulwoche, wochentag, WOCHENTAGE } from "../../daten/datum";
 import type { Zeile } from "../../daten/schema";
 import { aendern, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../../daten/store";
 import { namensliste } from "../../zustand";
@@ -32,11 +33,8 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
   const [bearbeite, setBearbeite] = useState<string | null>(null); // "datum|stunde"
   const [uebersicht, setUebersicht] = useState(false);
   const schmal = useSchmal();
-  const [ansicht, setAnsichtRoh] = useState<"stunden" | "planung">(() => (localStorage.getItem(ANSICHT) === "planung" ? "planung" : "stunden"));
-  const setAnsicht = (a: "stunden" | "planung") => {
-    localStorage.setItem(ANSICHT, a);
-    setAnsichtRoh(a);
-  };
+  const ansicht = einstellung<"stunden" | "planung">("wocheAnsicht", localStorage.getItem(ANSICHT) === "planung" ? "planung" : "stunden");
+  const setAnsicht = (a: "stunden" | "planung") => einstellen("wocheAnsicht", a);
   const wochenplan = useTabelle("planer", "Wochenplan") ?? [];
   const [tagNr, setTagNr] = useState(() => Math.max(0, tage.indexOf(h)));
 
@@ -94,17 +92,17 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
         <button type="button" role="tab" aria-selected={ansicht === "planung"} class={"knopf" + (ansicht === "planung" ? " haupt" : "")} onClick={() => setAnsicht("planung")}>Planung</button>
       </div>
       {ansicht === "stunden" && (
-        <label class="klein leise texte-kurz" title="Lange Texte in den Stunden auf 3 Zeilen kürzen – „mehr“ klappt eine Stunde auf">
-          <input
-            type="checkbox"
-            checked={textKurz.value}
-            onChange={(e) => {
-              textKurz.value = (e.target as HTMLInputElement).checked;
-              localStorage.setItem(KURZ, textKurz.value ? "ja" : "nein"); // nur die Ansicht
-            }}
-          />{" "}
-          lange Texte kürzen
-        </label>
+        <span class="ansicht-schalter">
+          <label class="klein leise texte-kurz" title="Lange Texte in den Stunden auf 3 Zeilen kürzen – „mehr“ klappt eine Stunde auf">
+            <input
+              type="checkbox"
+              checked={textKurz()}
+              onChange={(e) => einstellen("wocheKurz", (e.target as HTMLInputElement).checked)}
+            />{" "}
+            lange Texte kürzen
+          </label>
+          <RaumplanSchalter />
+        </span>
       )}
       {ansicht === "planung" ? (
         <Wochenplan sw={sw} stunden={stunden.filter((x) => tage.includes(String(x.Datum)))} />
@@ -173,7 +171,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
                     themen={themen}
                     offen={bearbeite === schluessel}
                     oeffnen={() => setBearbeite(schluessel)}
-                    schliessen={() => setBearbeite(null)}
+                    schliessen={() => setBearbeite((b) => (b === schluessel ? null : b))}
                   />
                 );
               }),
@@ -282,44 +280,72 @@ function StundenZelle(p: {
       )}
       {zeige && p.thema && <ThemaFenster t={p.thema} fachName={p.fachName} schliessen={() => setZeige(false)} />}
       {z.text && <ZellText text={z.text} />}
+      {!p.pause && !p.frei && <Raeume liste={raeumeFuer(wochentag(z.datum), z.stunde)} />}
     </div>
   );
 }
 
 const KURZ = "p4d-woche-kurz";
-/** Lange Texte in den Stunden auf 3 Zeilen kürzen (nur die Ansicht, pro Gerät gemerkt). */
-const textKurz = signal(localStorage.getItem(KURZ) !== "nein");
+/** Lange Texte in den Stunden kürzen (pro Konto gemerkt). */
+const textKurz = () => einstellung("wocheKurz", localStorage.getItem(KURZ) !== "nein");
 
-/** Text einer Stunde: gekürzt mit „mehr“, wenn er länger ist. */
-function ZellText({ text }: { text: unknown }) {
-  const ref = useRef<HTMLSpanElement>(null);
+/**
+ * Text einer Stunde: mindestens 3 Zeilen; ist die Zeile wegen einer anderen Stunde höher, so viel wie hineinpasst.
+ * Das unsichtbare „mass“ hält den Mindestplatz frei (und bestimmt die Zeilenhöhe), der sichtbare Text liegt darüber –
+ * so macht ein gekürzter Text seine Zeile nie selbst höher.
+ */
+function ZellText({ text }: { text: string }) {
+  const rahmen = useRef<HTMLDivElement>(null);
+  const mass = useRef<HTMLSpanElement>(null);
   const [auf, setAuf] = useState(false);
-  const [lang, setLang] = useState(false);
-  const kurz = textKurz.value && !auf;
-  useEffect(() => {
-    const el = ref.current;
-    if (el && kurz) setLang(el.scrollHeight > el.clientHeight + 2);
-  }, [text, kurz]);
+  const [lang, setLang] = useState(false); // mehr als 3 Zeilen
+  const [zeilen, setZeilen] = useState(0); // 0 = passt ganz
+  const kurz = textKurz();
+  useLayoutEffect(() => {
+    const r = rahmen.current, m = mass.current;
+    if (!r || !m || !kurz || auf) return;
+    const messen = () => {
+      const ganz = m.scrollHeight;
+      const hoehe = parseFloat(getComputedStyle(m).lineHeight) || 18;
+      setLang(ganz > m.clientHeight + 2);
+      setZeilen(ganz <= r.clientHeight + 2 ? 0 : Math.max(1, Math.floor((r.clientHeight - MEHR_HOEHE + 2) / hoehe)));
+    };
+    messen();
+    const w = new ResizeObserver(messen);
+    w.observe(r);
+    return () => w.disconnect();
+  }, [text, kurz, auf]);
+  const knopf = (
+    <button
+      type="button"
+      class="mehr-knopf"
+      onClick={(e) => {
+        e.stopPropagation();
+        setAuf(!auf);
+      }}
+    >
+      {auf ? "weniger ▴" : "mehr ▾"}
+    </button>
+  );
+  if (!kurz || auf) {
+    return (
+      <>
+        <span class="text"><Txt t={text} /></span>
+        {kurz && knopf}
+      </>
+    );
+  }
   return (
-    <>
-      <span ref={ref} class={"text" + (kurz ? " gekuerzt" : "")}>
-        <Txt t={text} />
-      </span>
-      {textKurz.value && (lang || auf) && (
-        <button
-          type="button"
-          class="mehr-knopf"
-          onClick={(e) => {
-            e.stopPropagation();
-            setAuf(!auf);
-          }}
-        >
-          {auf ? "weniger ▴" : "mehr ▾"}
-        </button>
-      )}
-    </>
+    <div ref={rahmen} class="text-rahmen" style={{ paddingBottom: lang ? `${MEHR_HOEHE}px` : 0 }}>
+      <span ref={mass} class="text mass" aria-hidden="true"><Txt t={text} /></span>
+      <div class="text-schicht">
+        <span class={"text" + (zeilen ? " gekuerzt" : "")} style={zeilen ? { WebkitLineClamp: String(zeilen) } : undefined}><Txt t={text} /></span>
+        {zeilen > 0 && knopf}
+      </div>
+    </div>
   );
 }
+const MEHR_HOEHE = 18;
 
 const ANSICHT = "p4d-woche-ansicht";
 
@@ -340,11 +366,8 @@ const THEMEN_ZU = "p4d-themen-zu";
 
 function ThemenLeiste(p: { themen: Thema[]; stunden: Zeile[]; zurPlanung: () => void; schmal: boolean }) {
   const faecher = useFaecher();
-  const [zu, setZuRoh] = useState(() => localStorage.getItem(THEMEN_ZU) === "ja");
-  const setZu = (v: boolean) => {
-    localStorage.setItem(THEMEN_ZU, v ? "ja" : "nein"); // nur die Ansicht
-    setZuRoh(v);
-  };
+  const zu = einstellung("themenZu", localStorage.getItem(THEMEN_ZU) === "ja");
+  const setZu = (v: boolean) => einstellen("themenZu", v);
   if (!p.themen.length) {
     return (
       <p class="themen-leiste leise klein">
@@ -394,42 +417,89 @@ function ThemenLeiste(p: { themen: Thema[]; stunden: Zeile[]; zurPlanung: () => 
   );
 }
 
+interface Entwurf { text: string; fach: string; entfaellt: boolean; grau: boolean; themaId: string }
+/** Eingaben, deren Speichern fehlgeschlagen ist – beim nächsten Öffnen der Stunde wieder da (nur Arbeitsspeicher). */
+const entwuerfe = new Map<string, Entwurf>();
+
+/** Speichert von selbst: Klick außerhalb, Esc oder „Fertig“. Nur „Verwerfen“ lässt die Änderung weg. */
 function ZellEditor(p: { zelle: Zelle; pause: boolean; themen: Thema[]; schliessen: () => void }) {
   const z = p.zelle;
   const faecher = useTabelle("einstellungen", "Faecher") ?? [];
-  const [themaId, setThemaId] = useState(String(z.eintrag?.ThemaID ?? ""));
-  const [text, setText] = useState(zumBearbeiten(z.text));
-  const [fach, setFach] = useState(z.eintrag?.Fach ? String(z.eintrag.Fach) : "");
-  const [entfaellt, setEntfaellt] = useState(z.entfaellt);
-  const [grau, setGrau] = useState(z.markiert);
+  const schluessel = `${z.datum}|${z.stunde}`;
+  const [entwurf] = useState(() => entwuerfe.get(schluessel));
+  const [themaId, setThemaId] = useState(entwurf?.themaId ?? String(z.eintrag?.ThemaID ?? ""));
+  const [text, setText] = useState(entwurf?.text ?? zumBearbeiten(z.text));
+  const [fach, setFach] = useState(entwurf?.fach ?? (z.eintrag?.Fach ? String(z.eintrag.Fach) : ""));
+  const [entfaellt, setEntfaellt] = useState(entwurf?.entfaellt ?? z.entfaellt);
+  const [grau, setGrau] = useState(entwurf?.grau ?? z.markiert);
+  const rahmen = useRef<HTMLDivElement>(null);
+  const laeuft = useRef(false);
   const [speichert, setSpeichert] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   useAutoHoehe(ref, text);
   useEffect(() => ref.current?.focus(), []);
 
   const speichern = async () => {
+    if (laeuft.current) return;
     // Grau aufheben, obwohl der Stundenplan grau ist → Fach festhalten, damit der Eintrag selbst entscheidet
     const fachNeu = fach || (!grau && z.markiert && z.fach ? z.fach : "");
     const werte: Zeile = { Text: schuetzen(text.trim()), Fach: fachNeu || null, Entfaellt: entfaellt, Markiert: grau, ThemaID: themaId || null };
     const unveraendert =
       (werte.Text || "") === z.text && (fachNeu || "") === String(z.eintrag?.Fach ?? "") && entfaellt === z.entfaellt && grau === z.markiert &&
       themaId === String(z.eintrag?.ThemaID ?? "");
-    if (unveraendert) return p.schliessen();
+    if (unveraendert) {
+      entwuerfe.delete(schluessel);
+      return p.schliessen();
+    }
+    laeuft.current = true;
     setSpeichert(true);
     try {
       if (z.eintrag) await aendern("planer", "Stunden", z.eintrag, werte);
       else await neu("planer", "Stunden", [{ Datum: z.datum, Stunde: z.stunde, ...werte }]);
+      entwuerfe.delete(schluessel);
       p.schliessen();
     } catch {
+      entwuerfe.set(schluessel, { text, fach, entfaellt, grau, themaId });
       setSpeichert(false);
+    } finally {
+      laeuft.current = false;
     }
   };
+  const verwerfen = () => {
+    entwuerfe.delete(schluessel);
+    p.schliessen();
+  };
+
+  // immer die aktuelle Fassung (mit den neuesten Eingaben) aufrufen
+  const aktuell = useRef(speichern);
+  aktuell.current = speichern;
+  useEffect(() => {
+    const draussen = (ziel: EventTarget | null) =>
+      !(ziel instanceof Element) || (!rahmen.current?.contains(ziel) && !ziel.closest(".overlay, .thema-fenster-hg, .meldungen"));
+    let start = false;
+    const runter = (e: PointerEvent) => (start = draussen(e.target));
+    // erst beim Loslassen: Textmarkieren, das außerhalb endet, schließt nicht; der Klick selbst wirkt trotzdem
+    const klick = (e: MouseEvent) => start && draussen(e.target) && void aktuell.current();
+    const taste = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".overlay, .thema-fenster-hg")) return;
+      e.preventDefault();
+      void aktuell.current();
+    };
+    document.addEventListener("pointerdown", runter, true);
+    document.addEventListener("click", klick, true);
+    window.addEventListener("keydown", taste);
+    return () => {
+      document.removeEventListener("pointerdown", runter, true);
+      document.removeEventListener("click", klick, true);
+      window.removeEventListener("keydown", taste);
+    };
+  }, []);
 
   return (
     <div
+      ref={rahmen}
       class="stundenzelle editor"
       onKeyDown={(e) => {
-        if (e.key === "Escape") p.schliessen();
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void speichern();
       }}
     >
@@ -443,21 +513,28 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; themen: Thema[]; schliess
       />
       {!p.pause && p.themen.length > 0 && (() => {
         const f = fach || z.fach;
-        const sortiert = [...p.themen.filter((t) => t.fach === f), ...p.themen.filter((t) => t.fach !== f)];
         const gewaehlt = p.themen.find((t) => t.id === themaId) ?? null;
         return (
           <>
-            <div class="chips wahl klein" role="group" aria-label="Thema aus dem Wochenplan">
-              {sortiert.map((t) => (
-                <button key={t.id} type="button" aria-pressed={t.id === themaId}
-                  class={"chip knopf-chip" + (t.id === themaId ? " gewaehlt" : "") + (t.fach !== f ? " leise" : "")}
-                  title={t.id === themaId ? "Thema wieder lösen" : "Stunde mit diesem Thema verknüpfen"}
-                  onClick={() => setThemaId(t.id === themaId ? "" : t.id)}>
-                  {t.id === themaId ? "✓ " : ""}{t.thema}
-                </button>
-              ))}
-            </div>
-            {gewaehlt && <ThemaDetails t={gewaehlt} />}
+            <select class="klein" value={themaId} aria-label="Thema aus dem Wochenplan" title="Stunde mit einem Thema verknüpfen"
+              onChange={(e) => setThemaId((e.target as HTMLSelectElement).value)}>
+              <option value="">kein Thema</option>
+              {([["Themen in diesem Fach", (t: Thema) => t.fach === f], ["andere Fächer", (t: Thema) => t.fach !== f]] as const).map(([titel, passt]) =>
+                p.themen.some(passt) ? (
+                  <optgroup key={titel} label={titel}>
+                    {p.themen.filter(passt).map((t) => (
+                      <option key={t.id} value={t.id}>{t.fach === f ? t.thema : `${t.fach}: ${t.thema}`}</option>
+                    ))}
+                  </optgroup>
+                ) : null,
+              )}
+            </select>
+            {gewaehlt && (
+              <details class="klein">
+                <summary class="leise">Thema ansehen</summary>
+                <ThemaDetails t={gewaehlt} />
+              </details>
+            )}
           </>
         );
       })()}
@@ -480,15 +557,15 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; themen: Thema[]; schliess
         </div>
       )}
       <div class="zeile">
-        <button type="button" class="knopf haupt" disabled={speichert} onClick={speichern}>
-          Speichern
+        <button type="button" class="knopf haupt" disabled={speichert} onClick={() => void speichern()}>
+          Fertig
         </button>
-        <button type="button" class="knopf" onClick={p.schliessen}>
-          Abbrechen
+        <button type="button" class="knopf" onClick={verwerfen}>
+          Verwerfen
         </button>
         <LinkKnopf feld={ref} wert={text} setWert={setText} />
       </div>
-      <span class="leise klein">Strg+Enter speichert · Esc bricht ab</span>
+      <span class="leise klein">Esc oder Klick daneben speichert und schließt</span>
     </div>
   );
 }

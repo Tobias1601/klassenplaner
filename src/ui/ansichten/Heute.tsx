@@ -14,6 +14,7 @@ import { geburtstage, periodeVon, zellenFuerTag } from "../planerLogik";
 import { link } from "../route";
 import { AemterKarte } from "./Aemter";
 import { beobachtungsLuecken } from "../../daten/klassenLogik";
+import { einstellen, einstellung } from "../../ansicht";
 import { beamer, fuerMich } from "../../zustand";
 
 export function Heute() {
@@ -147,12 +148,9 @@ const LUECKE = "p4d-luecke-tage";
 /** Wen habe ich länger nicht beobachtet? */
 function LueckenKarte() {
   const beob = useTabelle("lernbegleitung", "Beobachtungen");
-  const [tage, setTageRoh] = useState(Number(localStorage.getItem(LUECKE) ?? 21));
   const [alle, setAlle] = useState(false);
-  const setTage = (t: number) => {
-    localStorage.setItem(LUECKE, String(t)); // nur die Ansicht
-    setTageRoh(t);
-  };
+  const tage = einstellung("lueckeTage", Number(localStorage.getItem(LUECKE) ?? 21));
+  const setTage = (t: number) => einstellen("lueckeTage", t);
   const kinder = (namensliste.value?.kinder ?? []).filter((k) => k.aktiv).map((k) => k.kuerzel);
   if (!beob || !kinder.length) return null;
   const h = heute();

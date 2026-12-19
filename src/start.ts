@@ -2,6 +2,7 @@
 import { anmeldungVorbereiten, zugriffstoken } from "./auth/anmeldung";
 import { Namensliste } from "./datenschutz/namensliste";
 import { GraphClient } from "./graph/client";
+import { ansichtLaden } from "./ansicht";
 import { KONFIG } from "./konfig";
 import { gewaehlterOrdner } from "./speicher/datenordner";
 import { OneDriveSpeicher } from "./speicher/onedriveSpeicher";
@@ -48,6 +49,7 @@ export async function verbinden(s: Speicher): Promise<void> {
   // GeaendertVon = Personen-Kürzel, wenn das Konto in der Personenliste steht
   const ich = personen.find((p) => String(p.Konto ?? "").toLowerCase() === s.bearbeiter.toLowerCase());
   if (ich?.Kuerzel) s.bearbeiter = String(ich.Kuerzel);
+  void ansichtLaden(); // Ansicht-Einstellungen dieses Kontos
   phase.value = "bereit";
 }
 

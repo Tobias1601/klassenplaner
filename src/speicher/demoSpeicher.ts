@@ -26,7 +26,7 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   sw: [f("sw13", "SW13", true)],
   sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
   mat: [f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
-  meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true)],
+  meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true), f("rp", "Raumplan Demo.xlsx")],
   wz: [f("wz1", "Klassen_Timer_v3.html"), f("wz2", "Heft-Editor.html"), f("wz3", "Anleitung.pdf")],
   gd: [f("gdm", "Mathematik", true), f("gdd", "Deutsch", true), f("gd1", "Elternbrief Oktober.docx")],
   // wie in echten Kopien: ein Bogen pro Kind, Name mit Unterstrich (erfundene Demo-Namen)
@@ -67,6 +67,19 @@ function wochenOrdner(): Record<string, DateiEintrag[]> {
   delete o.sw14o; // eine Woche ohne Ordner – zum Ausprobieren von „Ordner anlegen“
   o.per2 = o.per2.filter((e) => e.id !== "sw14o");
   return o;
+}
+
+/** erfundener Raumplan (wie die echte Datei: je Stunde Stundenplan, Raum 1, Raum 2) */
+function demoRaumplan(): Blatt {
+  const zeiten = ["08:00–08:50", "08:50–09:40", "10:10–10:55", "11:00–11:45", "11:50–12:40", "12:45–14:00"];
+  const belegt = ["1x", "Förderung", "2y (Lesen)"];
+  const werte: unknown[][] = [["Raumplan (erfunden)"], ["Zeit", "", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"]];
+  zeiten.forEach((z, i) => {
+    werte.push([z, "Stundenplan", "", "", "", "", ""]);
+    ["iPad-Raum", "Nebenraum"].forEach((raum, r) =>
+      werte.push(["", raum, ...[0, 1, 2, 3, 4].map((t) => ((t * 2 + i * 3 + r) % 4 === 0 ? belegt[(t + i) % 3] : "frei"))]));
+  });
+  return { name: "Raumplan", werte };
 }
 
 /** erfundenes Wochen-Sheet (Blatt „Planung“ wie früher in Google Sheets) */
@@ -323,6 +336,7 @@ export class DemoSpeicher implements Speicher {
     await new Promise((r) => setTimeout(r, 300));
     if (/lernbegleitung/i.test(datei.name)) return altLernbegleitung();
     if (/bersicht/i.test(datei.name)) return altUebersicht();
+    if (/raumplan/i.test(datei.name)) return [demoRaumplan()];
     if (/^SW \d+ _ KW \d+\.xlsx$/.test(datei.name)) return [demoWochenSheet()];
     throw new Error(`Demo: „${datei.name}“ ist keine alte Mappe. Wähle „ALT_1_Übersicht.xlsx“ oder „ALT_2_Lernbegleitung.xlsx“.`);
   }
