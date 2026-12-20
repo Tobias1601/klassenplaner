@@ -174,7 +174,7 @@ export function Import() {
   );
 
   return (
-    <Seite titel="Alte Sheets übernehmen" aktionen={<a class="knopf" href={link("einstellungen")}>Zurück</a>}>
+    <Seite titel="Alte Sheets übernehmen" aktionen={<a class="knopf" href={link("einstellungen", "daten")}>Zurück</a>}>
       <section class="karte">
         <p>
           Übernimmt deine bisherigen Mappen <strong>1_Übersicht</strong> und <strong>2_Lernbegleitung</strong>. Die alten Dateien

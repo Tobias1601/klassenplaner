@@ -18,31 +18,58 @@ import { KalenderKarte } from "../Kalender";
 
 const TAGE = ["Mo", "Di", "Mi", "Do", "Fr"];
 
-export function Einstellungen() {
+const TEILE = [
+  ["schuljahr", "Schuljahr & Stundenplan"],
+  ["datenschutz", "Datenschutz"],
+  ["daten", "Dateien & Import"],
+] as const;
+
+export function Einstellungen({ teil }: { teil: string | null }) {
+  // alte Links (z. B. „Zum Aufräumen“) führen in den passenden Teil
+  const t = teil === "aufraeumen" ? "datenschutz" : TEILE.some(([id]) => id === teil) ? teil! : "schuljahr";
   return (
     <Seite titel="Einstellungen">
-      <section class="karte">
-        <h2>Alte Google Sheets übernehmen</h2>
-        <p class="leise klein">Planer, Aufgaben, Stundenplan, Klassenliste, Beobachtungen, HÜ, Noten … aus deinen bisherigen Mappen 1_Übersicht und 2_Lernbegleitung. Mit Vorschau, die alten Dateien bleiben unverändert.</p>
-        <a class="knopf haupt" href={link("import")}>Import starten</a>
-      </section>
-      <section class="karte">
-        <h2>Google-Drive-Links auf OneDrive umstellen</h2>
-        <p class="leise klein">
-          Links aus den alten Sheets zeigen noch auf Google Drive. Wenn du die Ordner nach OneDrive kopiert hast, sucht die App dort die gleichnamigen
-          Dateien und stellt die Links um – mit Vorschau.
-        </p>
-        <a class="knopf" href={link("links")}>Links umstellen</a>
-      </section>
-      <FerienEintragen />
-      <Stundenplan />
-      <Faecher />
-      <Dateien />
-      <DatenschutzKarte />
-      <NamensCheck />
-      <Aufraeumen />
-      <DatenschutzTest />
-      <KalenderKarte />
+      <div class="segment einstellungen-teile" role="tablist" aria-label="Bereich der Einstellungen">
+        {TEILE.map(([id, name]) => (
+          <a key={id} role="tab" aria-selected={t === id} class={"knopf" + (t === id ? " haupt" : "")} href={link("einstellungen", id)}>
+            {name}
+          </a>
+        ))}
+      </div>
+      {t === "schuljahr" && (
+        <>
+          <FerienEintragen />
+          <Stundenplan />
+          <Faecher />
+        </>
+      )}
+      {t === "datenschutz" && (
+        <>
+          <DatenschutzKarte />
+          <NamensCheck />
+          <Aufraeumen />
+          <DatenschutzTest />
+        </>
+      )}
+      {t === "daten" && (
+        <>
+          <Dateien />
+          <section class="karte">
+            <h2>Alte Google Sheets übernehmen</h2>
+            <p class="leise klein">Planer, Aufgaben, Stundenplan, Klassenliste, Beobachtungen, HÜ, Noten … aus deinen bisherigen Mappen 1_Übersicht und 2_Lernbegleitung. Mit Vorschau, die alten Dateien bleiben unverändert.</p>
+            <a class="knopf haupt" href={link("import")}>Import starten</a>
+          </section>
+          <section class="karte">
+            <h2>Google-Drive-Links auf OneDrive umstellen</h2>
+            <p class="leise klein">
+              Links aus den alten Sheets zeigen noch auf Google Drive. Wenn du die Ordner nach OneDrive kopiert hast, sucht die App dort die gleichnamigen
+              Dateien und stellt die Links um – mit Vorschau.
+            </p>
+            <a class="knopf" href={link("links")}>Links umstellen</a>
+          </section>
+          <KalenderKarte />
+        </>
+      )}
     </Seite>
   );
 }

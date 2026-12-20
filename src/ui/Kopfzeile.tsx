@@ -4,10 +4,26 @@ import { rueckgaengig, verlauf } from "../daten/store";
 import { allesVerwerfen, beamer, hell, klarnamen, kontoName, phase, speicher } from "../zustand";
 import { link } from "./route";
 import { Symbol } from "./symbole";
+import { useEffect, useState } from "preact/hooks";
+import { SchnellNotiz } from "./SchnellNotiz";
+import { Suche } from "./Suche";
 
 export function Kopfzeile() {
   const angemeldet = phase.value === "bereit" || phase.value === "einrichtung";
   const demo = speicher.value?.art === "demo";
+
+  const [offen, setOffen] = useState<"suche" | "notiz" | null>(null);
+  // Cmd/Strg+K: suchen
+  useEffect(() => {
+    const taste = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.code === "KeyK" && phase.value === "bereit") {
+        e.preventDefault();
+        setOffen("suche");
+      }
+    };
+    window.addEventListener("keydown", taste);
+    return () => window.removeEventListener("keydown", taste);
+  }, []);
 
   const raus = async () => {
     await allesVerwerfen();
@@ -23,6 +39,18 @@ export function Kopfzeile() {
         {demo && <span class="etikett warn">Demo</span>}
       </a>
       <div class="kopf-rechts">
+        {phase.value === "bereit" && (
+          <>
+            <button type="button" class="symbolknopf" onClick={() => setOffen("suche")} title="Suchen (Cmd/Strg+K)" aria-label="Suchen">
+              <Symbol name="suchen" />
+              <span class="nur-breit">Suchen</span>
+            </button>
+            <button type="button" class="symbolknopf plus-knopf" onClick={() => setOffen("notiz")} title="Schnell notieren: Beobachtung, HÜ fehlt, Aufgabe" aria-label="Schnell notieren">
+              <span aria-hidden="true" class="plus-zeichen">+</span>
+              <span class="nur-breit">Notiz</span>
+            </button>
+          </>
+        )}
         {phase.value === "bereit" && verlauf.value.length > 0 && (
           <button
             type="button"
@@ -77,6 +105,8 @@ export function Kopfzeile() {
           </button>
         )}
       </div>
+      {offen === "suche" && <Suche schliessen={() => setOffen(null)} />}
+      {offen === "notiz" && <SchnellNotiz schliessen={() => setOffen(null)} />}
     </header>
   );
 }

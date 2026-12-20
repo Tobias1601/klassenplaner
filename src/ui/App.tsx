@@ -23,26 +23,19 @@ import { LinksUmziehen } from "./ansichten/LinksUmziehen";
 import { Aemter } from "./ansichten/Aemter";
 import { Gespraech } from "./ansichten/Gespraech";
 import { Links } from "./ansichten/Links";
+import { WochenplanDruck } from "./ansichten/WochenplanDruck";
 import { pfadLinksAufloesen } from "./pfadLinks";
 import { laden } from "../daten/store";
 import { Werkzeuge } from "./Werkzeuge";
 import { Seite } from "./gemeinsam";
 
-const NAV: [string, string][] = [
-  ["heute", "Heute"],
-  ["woche", "Woche"],
-  ["aufgaben", "Aufgaben"],
-  ["werkzeuge", "Werkzeuge"],
-  ["schnell", "Links"],
-  ["beobachtungen", "Beobachtungen"],
-  ["hausuebung", "Hausübung"],
-  ["leistungen", "Leistungen"],
-  ["kind", "Kinder"],
-  ["sitzplan", "Sitzplan"],
-  ["aemter", "Ämter"],
-  ["zeugnis", "Zeugnis"],
-  ["einstellungen", "Einstellungen"],
+/** Menü in drei Gruppen */
+const GRUPPEN: [string, [string, string][]][] = [
+  ["Unterricht", [["heute", "Heute"], ["woche", "Woche"], ["werkzeuge", "Werkzeuge"], ["schnell", "Links"]]],
+  ["Kinder", [["beobachtungen", "Beobachtungen"], ["hausuebung", "Hausübung"], ["leistungen", "Leistungen"], ["kind", "Kinder"], ["sitzplan", "Sitzplan"], ["aemter", "Ämter"], ["zeugnis", "Zeugnis"]]],
+  ["Organisation", [["aufgaben", "Aufgaben"], ["einstellungen", "Einstellungen"]]],
 ];
+const NAV = GRUPPEN.flatMap(([, l]) => l);
 
 function Ansicht() {
   const [seite, ...rest] = route.value;
@@ -70,6 +63,8 @@ function Ansicht() {
       return <Gespraech kuerzel={rest[0] ?? null} />;
     case "woche":
       return <Woche sw={rest[0] ? Number(rest[0]) : null} />;
+    case "kinderplan":
+      return <WochenplanDruck sw={Number(rest[0]) || 1} />;
     case "beobachtungen":
       return <Beobachtungen />;
     case "hausuebung":
@@ -85,7 +80,7 @@ function Ansicht() {
     case "zeugnis":
       return <Zeugnis kuerzel={rest[0] ?? null} />;
     case "einstellungen":
-      return <Einstellungen />;
+      return <Einstellungen teil={rest[0] ?? null} />;
     case "import":
       return <Import />;
     case "links":
@@ -148,7 +143,9 @@ export function App() {
   const aktiv =
     route.value[0] === "import" || route.value[0] === "links"
       ? "einstellungen"
-      : route.value[0] === "gespraech"
+      : route.value[0] === "kinderplan"
+        ? "woche"
+        : route.value[0] === "gespraech"
         ? "kind"
         : route.value[0] ?? "heute";
   // Handy: Menü mit drei Strichen statt seitlich scrollender Leiste
@@ -166,12 +163,21 @@ export function App() {
             <span>{aktivName}</span>
           </button>
           <nav id="navi" class={"navi" + (menu ? " offen" : "")} aria-label="Bereiche">
-            {NAV.filter(([id]) => !(beamer.value && VERTRAULICH.has(id))).map(([id, name]) => (
-              <a key={id} href={link(id)} class={aktiv === id ? "aktiv" : ""} aria-current={aktiv === id ? "page" : undefined}>
-                <Symbol name={id} />
-                {name}
-              </a>
-            ))}
+            {GRUPPEN.map(([gruppe, liste]) => {
+              const sichtbar = liste.filter(([id]) => !(beamer.value && VERTRAULICH.has(id)));
+              if (!sichtbar.length) return null;
+              return (
+                <div key={gruppe} class="navi-gruppe" role="group" aria-label={gruppe}>
+                  <span class="navi-titel">{gruppe}</span>
+                  {sichtbar.map(([id, name]) => (
+                    <a key={id} href={link(id)} class={aktiv === id ? "aktiv" : ""} aria-current={aktiv === id ? "page" : undefined}>
+                      <Symbol name={id} />
+                      {name}
+                    </a>
+                  ))}
+                </div>
+              );
+            })}
           </nav>
           <main class="inhalt">
             <Ansicht />

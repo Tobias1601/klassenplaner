@@ -3,6 +3,7 @@
  * Thema 1–3 mit Einführung und Aufgabe 1–5, dazu Zusatz und Hausübung.
  * Gespeichert in 1_Übersicht.xlsx, Tabelle „Wochenplan“ (eine Zeile je Fach und Teil) – auch direkt in Excel befüllbar.
  */
+import { link } from "./route";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Zeile } from "../daten/schema";
 import { aendern, aktuell, alsEinSchritt, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../daten/store";
@@ -85,6 +86,7 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
             Themen aus SW {sw - 1} übernehmen
           </button>
         )}
+        <a class="knopf klein-knopf" href={link("kinderplan", sw)} title="Themen und Aufgaben als Blatt zum Abhaken für die Kinder">Für Kinder drucken</a>
         <AusSheet sw={sw} />
         <ChatEinfuegen sw={sw} />
         {weitere.length > 0 && (

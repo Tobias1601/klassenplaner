@@ -233,7 +233,7 @@ export function LinksUmziehen() {
   const stellen = (links ?? []).reduce((s, g) => s + g.stellen.length, 0);
 
   return (
-    <Seite titel="Links auf OneDrive umstellen" aktionen={<a class="knopf" href={link("einstellungen")}>Zurück</a>}>
+    <Seite titel="Links auf OneDrive umstellen" aktionen={<a class="knopf" href={link("einstellungen", "daten")}>Zurück</a>}>
       <section class="karte">
         {links === null ? (
           <p class="leise">Links suchen …</p>

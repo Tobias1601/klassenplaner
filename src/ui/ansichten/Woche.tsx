@@ -10,6 +10,8 @@ import { namensliste } from "../../zustand";
 import { linksIn } from "../../daten/links";
 import { LinkKnopf } from "../DateiWahl";
 import { Verknuepfungen } from "../Verknuepfungen";
+import { nichtGeschafft } from "../nichtGeschafft";
+import { PlanungsZeile } from "../PlanungsCheck";
 import { stundenMitThema, themenDerWoche, Wochenplan, type Thema } from "../Wochenplan";
 import { Wochenordner } from "../Wochenordner";
 import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useSchmal } from "../gemeinsam";
@@ -111,6 +113,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
       <div class="woche-layout">
         <div class="wochenraster-rahmen">
         <ThemenLeiste themen={themen} stunden={stunden.filter((x) => tage.includes(String(x.Datum)))} zurPlanung={() => setAnsicht("planung")} schmal={schmal} />
+        <PlanungsZeile sw={sw} />
         {schmal && (
           <div class="segment tag-wahl" role="tablist" aria-label="Tag wählen">
             {tage.map((d, i) => (
@@ -565,6 +568,21 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; themen: Thema[]; schliess
           Verwerfen
         </button>
         <LinkKnopf feld={ref} wert={text} setWert={setText} />
+        {!p.pause && (z.fach || fach) && (text.trim() || themaId) && (
+          <button
+            type="button"
+            class="knopf"
+            disabled={speichert}
+            title="Text und Thema in die nächste Stunde dieses Fachs verschieben"
+            onClick={async () => {
+              const f = fach || z.fach;
+              await speichern();
+              await nichtGeschafft({ datum: z.datum, stunde: z.stunde, fach: f }, String(faecher.find((x) => String(x.Kuerzel) === f)?.Name ?? f));
+            }}
+          >
+            Nicht geschafft →
+          </button>
+        )}
         <BuchWahl
           fach={fach || z.fach}
           onWahl={(b) => {
@@ -616,7 +634,7 @@ function ThemaFenster(p: { t: Thema; fachName: string; schliessen: () => void })
   );
 }
 
-function ThemaDetails({ t }: { t: Thema }) {
+export function ThemaDetails({ t }: { t: Thema }) {
   const z = t.zeile;
   const feld = (f: string) => (z[f] ? zumBearbeiten(String(z[f])) : "");
   const aufgaben = ["Aufgabe1", "Aufgabe2", "Aufgabe3", "Aufgabe4", "Aufgabe5"].map(feld).filter(Boolean);

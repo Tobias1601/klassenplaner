@@ -2,9 +2,10 @@ import { heute, kurz, mitWochentag, plusTage, schulwoche, kalenderwoche, WOCHENT
 import { useState } from "preact/hooks";
 import { useTabelle } from "../../daten/store";
 import { namensliste } from "../../zustand";
-import { kindName, Laden, Seite, Txt, useFaecher } from "../gemeinsam";
-import { fachFarbe } from "../farben";
-import { geburtstage, periodeVon, zellenFuerTag } from "../planerLogik";
+import { kindName, Laden, Seite, Txt } from "../gemeinsam";
+import { HeuteStunden } from "../HeuteStunden";
+import { PlanungsKarte } from "../PlanungsCheck";
+import { geburtstage, periodeVon } from "../planerLogik";
 import { link } from "../route";
 import { AemterKarte } from "./Aemter";
 import { beobachtungsLuecken } from "../../daten/klassenLogik";
@@ -20,7 +21,7 @@ export function Heute() {
   const perioden = useTabelle("einstellungen", "Perioden") ?? [];
   const alleAufgaben = useTabelle("organisation", "Aufgaben");
   const aufgaben = alleAufgaben ? fuerMich(alleAufgaben) : null;
-  const faecher = useFaecher();
+  const wochenplan = useTabelle("planer", "Wochenplan") ?? [];
 
   const sw = schulwoche(h);
   const wt = wochentag(h);
@@ -47,29 +48,10 @@ export function Heute() {
           </h2>
           {!raster || !plan || !stunden ? (
             <Laden />
+          ) : (termine ?? []).some((t) => t.Datum === tag && t.Art === "Schulfrei") ? (
+            <p class="frei-hinweis">{String((termine ?? []).find((t) => t.Datum === tag && t.Art === "Schulfrei")!.Text || "schulfrei")} – kein Unterricht</p>
           ) : (
-            (() => {
-              const frei = (termine ?? []).find((t) => t.Datum === tag && t.Art === "Schulfrei");
-              return frei ? (
-                <p class="frei-hinweis">{String(frei.Text || "schulfrei")} – kein Unterricht</p>
-              ) : (
-            <ul class="tagesliste">
-              {zellenFuerTag(tag, raster, plan, stunden)
-                .filter((z) => z.fach || z.text)
-                .map((z) => {
-                  const r = raster.find((x) => String(x.Nr) === z.stunde)!;
-                  const f = faecher.get(z.fach);
-                  return (
-                    <li key={z.stunde} class={[z.entfaellt && "entfaellt", z.markiert && "grau"].filter(Boolean).join(" ")} style={{ "--fach": f && !z.markiert ? fachFarbe(f) : "transparent" }}>
-                      <span class="zeit">{String(r.Beginn)}</span>
-                      <span class="fachname">{z.markiert ? "*" : ""}{String(f?.Name ?? z.fach)}</span>
-                      <span class="text"><Txt t={z.text} /></span>
-                    </li>
-                  );
-                })}
-            </ul>
-              );
-            })()
+            <HeuteStunden tag={tag} istHeute={tag === h} raster={raster} plan={plan} stunden={stunden} wochenplan={wochenplan} />
           )}
         </section>
 
@@ -128,6 +110,7 @@ export function Heute() {
       </div>
       <div class="heute-unten">
         <AemterKarte />
+        <PlanungsKarte />
         {!beamer.value && <LueckenKarte />}
         <AufraeumHinweis />
       </div>
