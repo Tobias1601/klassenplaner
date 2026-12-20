@@ -12,6 +12,7 @@ import { gehe, link } from "../route";
 import { Verknuepfungen } from "../Verknuepfungen";
 import { ErgebnisOrdner } from "../ErgebnisOrdner";
 import { IMPORT_VON } from "../../import/abgleich";
+import { gesamtTeilbereich, gesamtUebernahme } from "../../daten/leistungenGesamt";
 
 const FACH_NAME: Record<string, string> = { D: "Deutsch", M: "Mathematik", DOW: "DOW", E: "Englisch" };
 
@@ -399,6 +400,7 @@ function Raster({ p, kriterien, erg }: { p: Zeile; kriterien: Zeile[]; erg: Zeil
           <span class="leise klein">· je Kind (Bewertungsbogen, Korrektur):</span>
           <ErgebnisOrdner p={p} />
         </div>
+        <GesamtAusTeilbereich p={p} kriterien={kriterien} erg={erg} />
         <p class="leise klein">
           {plus ? "Bewertung + bis +++++ – Tasten 1–5 setzen + bis +++++, 0 löscht." : p.MaxPunkte ? `Maximal ${p.MaxPunkte} Punkte.` : <strong>Höchstpunktzahl fehlt – oben eintragen.</strong>}{" "}
           Enter springt zum nächsten Kind, Tab zum nächsten Feld. „k“ = krank, „f“ = fehlt. Alles wird sofort gespeichert.
@@ -465,7 +467,7 @@ function Raster({ p, kriterien, erg }: { p: Zeile; kriterien: Zeile[]; erg: Zeil
                     )}
                     <td>
                       <select value={status} onChange={(e) => void setze(k.kuerzel, null, { Status: (e.target as HTMLSelectElement).value || null })} aria-label="Status">
-                        <option value="">–</option>
+                        <option value="">da</option>
                         <option>krank</option>
                         <option>fehlt</option>
                       </select>
@@ -496,6 +498,43 @@ function Raster({ p, kriterien, erg }: { p: Zeile; kriterien: Zeile[]; erg: Zeil
         </div>
       </section>
     </Seite>
+  );
+}
+
+/** „KC2 Gesamt“ als Teilbereich (aus dem alten Blatt) → ins richtige Gesamt verschieben */
+function GesamtAusTeilbereich({ p, kriterien, erg }: { p: Zeile; kriterien: Zeile[]; erg: Zeile[] }) {
+  const [laeuft, setLaeuft] = useState(false);
+  const krit = gesamtTeilbereich(kriterien);
+  if (!krit) return null;
+  const pid = String(p.ID);
+  const plan = gesamtUebernahme(erg, pid, krit);
+  const los = async () => {
+    setLaeuft(true);
+    try {
+      await alsEinSchritt(`„${krit.Name}“ ins Gesamt übernommen`, async () => {
+        for (const u of plan.uebernehmen) await setzeErgebnis(() => aktuell("leistungen", "Ergebnisse"), pid, u.kind, null, { Wert: u.wert });
+        for (const z of plan.zeilen) await loeschen("leistungen", "Ergebnisse", z, true);
+        await loeschen("leistungen", "Kriterien", krit, true);
+      });
+      melden("ok", `${plan.uebernehmen.length} Werte ins Gesamt übernommen.`);
+    } catch {
+      /* Meldung aus dem Store */
+    } finally {
+      setLaeuft(false);
+    }
+  };
+  return (
+    <div class="hinweis zeile">
+      <span>
+        „{String(krit.Name)}“ steht als Teilbereich da, deshalb ist die Spalte „Gesamt“ leer.
+        {plan.konflikt.length > 0 && <> Bei {plan.konflikt.join(", ")} steht im Gesamt schon etwas anderes – bitte dort zuerst angleichen.</>}
+      </span>
+      {plan.konflikt.length === 0 && (
+        <button type="button" class="knopf haupt" disabled={laeuft} onClick={() => void los()}>
+          {laeuft ? "Übernimmt …" : "Ins Gesamt übernehmen"}
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-P4D Planer – sicher in die Excel-Tabellen der App schreiben (für Claude, nur Python-Bordmittel).
+P4D Planer – sicher in die Excel-Tabellen der App schreiben (nur Python-Bordmittel).
 
 Ändert nur die Zellen der betroffenen Zeilen direkt im .xlsx-XML; alles andere in der Datei bleibt
 Byte für Byte erhalten. Vor jedem Schreiben: Sicherungskopie außerhalb von OneDrive, Prüfung,
@@ -26,6 +26,7 @@ import shutil
 import string
 import sys
 import tempfile
+import unicodedata
 import zipfile
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -54,19 +55,21 @@ def tabelle_info(name):
 def datei_finden(ordner, dateiname):
     pfad = datei_suchen(ordner, dateiname)
     if not pfad:
-        fehler(f"„{dateiname}“ nicht gefunden in {ordner} (bis 3 Ordner tief).")
+        fehler(f"„{dateiname}“ nicht gefunden im Datenordner (bis 3 Ordner tief).")
     return pfad
 
 
 def datei_suchen(ordner, dateiname):
     treffer = []
+    ziel = unicodedata.normalize("NFC", dateiname)
     for wurzel, ordnerliste, dateien in os.walk(ordner):
         tiefe = os.path.relpath(wurzel, ordner).count(os.sep)
         if tiefe >= 3:
             ordnerliste[:] = []
         ordnerliste[:] = [o for o in ordnerliste if not o.startswith(".")]
         for f in dateien:
-            if f == dateiname:
+            # macOS/OneDrive liefert „Ü“ teils zerlegt (U + Punkte) – vereinheitlicht vergleichen
+            if unicodedata.normalize("NFC", f) == ziel:
                 treffer.append(os.path.join(wurzel, f))
     treffer.sort(key=lambda p: p.count(os.sep))
     return treffer[0] if treffer else None

@@ -11,6 +11,11 @@ Der P4D Planer ist eine Web-App; ihre Daten liegen als Excel-Tabellen im OneDriv
 ändert nur die betroffenen Zeilen, macht vorher eine Sicherung, prüft, ob Excel die Datei offen hat,
 und ersetzt Kindernamen automatisch durch Kürzel.
 
+**Skript nicht da?** Fehlt `scripts/p4d.py` neben dieser Anleitung, liegt eine Kopie im OneDrive unter
+`…/1_Orga/Apps/P4D-Planer/Skript/p4d.py` (mit `schema.json` daneben). In den verbundenen Ordnern danach suchen, z. B.
+`find ~/Library/CloudStorage -maxdepth 9 -path "*Apps/P4D-Planer/Skript/p4d.py"`, und diesen Pfad statt `scripts/p4d.py` verwenden.
+Findest du keins von beiden: nichts schreiben, Bescheid sagen. Die Excel-Dateien unter `Apps/P4D-Planer` sind alte Kopien – nie verwenden.
+
 ## 1. Datenordner finden (einmal pro Unterhaltung)
 
 Der Datenordner ist der Ordner mit `Namensliste.xlsx` (die Excel-Dateien liegen darin oder in Unterordnern).
@@ -81,6 +86,14 @@ seinem Kurztitel und der Seite schreiben, z. B. `AK_A S. 42` oder `FFblau - Lese
 und macht daraus einen Link zum Buch – keine Verknüpfung und keinen Link dafür anlegen. Die gültigen Kurztitel vorher lesen:
 `python3 scripts/p4d.py --ordner "$P4D_ORDNER" lesen Listen --wo Liste=Buch --spalten Wert`
 → `Wert` = `Fach | Kurztitel | Dateiname | Adresse`. Diese Zeilen nicht ändern. Seitenzahlen nie erfinden; unbekannt → nachfragen oder nur den Kurztitel schreiben.
+
+**Leistungen** (`2_Lernbegleitung.xlsx`, nur auf ausdrücklichen Wunsch):
+- **Eine Prüfung = eine Zeile in `Pruefungen`** (`Fach`, `Art` = `Ansage`/`LZK`/`KC`/`LSE`/`Quiz`, `Nr`, `Titel`, `Datum`, `Skala` = `Punkte` oder `Plus`, `MaxPunkte`).
+  Teilbereiche (z. B. die Themen einer LSE, „Inhalt“, „Ausdruck“) sind Zeilen in `Kriterien` (`PruefungID`, `Nr`, `Name`, `MaxPunkte`) – **nie eigene Prüfungen**.
+- **Kein Teilbereich „Gesamt“.** Das Gesamt steht in `Ergebnisse` in der Zeile ohne `KriteriumID` (`Wert`, dazu `Rueckmeldung`). Bei `Punkte` mit Teilbereichen = Summe der Teilbereiche.
+- `Ergebnisse`: eine Zeile pro Prüfung + Kind (+ Teilbereich). `Wert` = Zahl bzw. `+` … `+++++`; `Status` nur `krank`/`fehlt`, sonst leer. Keine Links oder Dateinamen in `Status`/`Wert`.
+- Vorher `lesen Pruefungen` – gibt es die Prüfung schon, nur ergänzen. Nie eine zweite gleiche anlegen.
+- Dateien je Kind (Bewertungsbogen, Korrektur, Foto): `Verknuepfungen` mit `ZielTyp` = `Ergebnis`, `ZielID` = `<PruefungID>:<Kürzel>`, eine Zeile pro Datei; für die ganze Klasse `ZielTyp` = `Pruefung`, `ZielID` = `<PruefungID>`. `BewertungsbogenId`/`KorrekturId` leer lassen.
 
 Nachschlagen: `Faecher` (Kuerzel, Name), `Stundenraster` (Nr, Beginn, Ende, Art), `Stundenplan` (Wochentag 1–5, Stunde, Fach),
 `Wochen` (SW, Montag), `Personen` (Kuerzel, Anzeigename). Alle Spalten: `python3 scripts/p4d.py spalten <Tabelle>`.
