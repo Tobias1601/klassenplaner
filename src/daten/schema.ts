@@ -151,6 +151,8 @@ export const DATEIEN: DateiSchema[] = [
       t("Wochenplan", "ID, SW:zahl, Fach, Teil, Thema, Einfuehrung, Aufgabe1, Aufgabe2, Aufgabe3, Aufgabe4, Aufgabe5, Notizen"),
       // Lernwörter je Schulwoche (Wort mit Artikel + Satz) – auch für den Timer
       t("Lernwoerter", "ID, SW:zahl, Nr:zahl, Wort, Satz"),
+      // Periodenplan je Fach und Periode (aus der Word-Datei eingelesen oder selbst eingetragen)
+      t("Periodenplan", "ID, Fach, Periode:zahl, Nr:zahl, Thema, Ziele, Material"),
     ],
   },
   {

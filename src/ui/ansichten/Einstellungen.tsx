@@ -13,8 +13,11 @@ import { DatenschutzTest } from "./DatenschutzTest";
 import { NamensCheck } from "./NamensCheck";
 import { Aufraeumen, DatenschutzKarte } from "./Datenschutz";
 import { BUNDESLAENDER, freieTageAusText, schulfreieTage, type Bundesland } from "../../daten/ferien";
-import { mitWochentag } from "../../daten/datum";
+import { mitWochentag, schuljahrBeginn } from "../../daten/datum";
 import { KalenderKarte } from "../Kalender";
+import { PersonenKarte } from "../Personen";
+import { SchuljahrKarte } from "../Schuljahr";
+import { DatenCheckKarte } from "../DatenCheck";
 
 const TAGE = ["Mo", "Di", "Mi", "Do", "Fr"];
 
@@ -22,6 +25,7 @@ const TEILE = [
   ["schuljahr", "Schuljahr & Stundenplan"],
   ["datenschutz", "Datenschutz"],
   ["daten", "Dateien & Import"],
+  ["check", "Daten-Check"],
 ] as const;
 
 export function Einstellungen({ teil }: { teil: string | null }) {
@@ -38,6 +42,8 @@ export function Einstellungen({ teil }: { teil: string | null }) {
       </div>
       {t === "schuljahr" && (
         <>
+          <SchuljahrKarte />
+          <PersonenKarte />
           <FerienEintragen />
           <Stundenplan />
           <Faecher />
@@ -51,6 +57,7 @@ export function Einstellungen({ teil }: { teil: string | null }) {
           <DatenschutzTest />
         </>
       )}
+      {t === "check" && <DatenCheckKarte />}
       {t === "daten" && (
         <>
           <Dateien />
@@ -84,7 +91,7 @@ function FerienEintragen() {
   const [laeuft, setLaeuft] = useState(false);
   if (!listen || !schuljahr || !termine) return null;
   const sj = schuljahr[0];
-  const beginn = String(sj?.Beginn ?? KONFIG.schuljahrBeginn);
+  const beginn = String(sj?.Beginn ?? schuljahrBeginn());
   const ende = String(sj?.Ende ?? `${Number(beginn.slice(0, 4)) + 1}-07-10`);
   const freie = termine.filter((t) => t.Art === "Schulfrei").sort((x, y) => String(x.Datum).localeCompare(String(y.Datum)));
   const schonFrei = new Set(freie.map((t) => String(t.Datum)));

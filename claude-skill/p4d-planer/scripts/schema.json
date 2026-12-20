@@ -263,6 +263,47 @@
      ]
     },
     {
+     "name": "Periodenplan",
+     "spalten": [
+      [
+       "ID",
+       "text"
+      ],
+      [
+       "Fach",
+       "text"
+      ],
+      [
+       "Periode",
+       "zahl"
+      ],
+      [
+       "Nr",
+       "zahl"
+      ],
+      [
+       "Thema",
+       "text"
+      ],
+      [
+       "Ziele",
+       "text"
+      ],
+      [
+       "Material",
+       "text"
+      ],
+      [
+       "GeaendertAm",
+       "text"
+      ],
+      [
+       "GeaendertVon",
+       "text"
+      ]
+     ]
+    },
+    {
      "name": "Aufgaben",
      "spalten": [
       [

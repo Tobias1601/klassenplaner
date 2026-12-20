@@ -5,6 +5,7 @@ import { namensliste } from "../../zustand";
 import { kindName, Laden, Seite, Txt } from "../gemeinsam";
 import { HeuteStunden } from "../HeuteStunden";
 import { PlanungsKarte } from "../PlanungsCheck";
+import { HueKarte, NachschreibKarte } from "../HeuteKarten";
 import { geburtstage, periodeVon } from "../planerLogik";
 import { link } from "../route";
 import { AemterKarte } from "./Aemter";
@@ -45,6 +46,7 @@ export function Heute() {
         <section class="karte heute-stunden">
           <h2>
             <a href={link("woche", schulwoche(tag))}>Stunden {tag === h ? "heute" : mitWochentag(tag)}</a>
+            <a class="knopf klein-knopf rechts" href={link("vertretung", tag)} title="Vertretungsblatt für diesen Tag (zum Drucken)">Vertretung</a>
           </h2>
           {!raster || !plan || !stunden ? (
             <Laden />
@@ -83,14 +85,15 @@ export function Heute() {
         </section>
 
         <section class="karte">
-          <h2>Termine &amp; Geburtstage <span class="leise klein">· 2 Wochen</span></h2>
+          <h2>Termine &amp; Geburtstage <span class="leise klein">· 2 Wochen, Fristen 5 Wochen</span></h2>
           {!termine ? (
             <Laden />
           ) : (
             <ul class="einfach">
               {[
                 ...termine
-                  .filter((t) => String(t.Datum) >= h && String(t.Datum) <= bis)
+                  // Fristen schon 5 Wochen vorher zeigen
+                  .filter((t) => String(t.Datum) >= h && (String(t.Datum) <= bis || (t.Art === "Frist" && String(t.Datum) <= plusTage(h, 35))))
                   .map((t) => ({ d: String(t.Datum), el: <><Txt t={t.Text} />{t.Uhrzeit ? `, ${t.Uhrzeit}` : ""}</>, art: String(t.Art ?? "") })),
                 ...geburtstage(namensliste.value, h, bis).map((g) => ({ d: g.datum, el: <>🎂 {kindName(g.kuerzel)}</>, art: "Geburtstag" })),
               ]
@@ -98,7 +101,7 @@ export function Heute() {
                 .map((x, i) => (
                   <li key={i}>
                     <span class="datum">{mitWochentag(x.d)}</span> {x.el}
-                    {x.art === "Frist" && <span class="etikett warn">Frist</span>}
+                    {x.art === "Frist" && <span class="etikett warn">Frist{x.d > bis ? ` · in ${Math.round((Date.parse(x.d) - Date.parse(h)) / 864e5)} Tagen` : ""}</span>}
                     {x.art === "Schulfrei" && <span class="etikett">schulfrei</span>}
                   </li>
                 ))}
@@ -109,8 +112,10 @@ export function Heute() {
         </div>
       </div>
       <div class="heute-unten">
+        <HueKarte />
         <AemterKarte />
         <PlanungsKarte />
+        <NachschreibKarte />
         {!beamer.value && <LueckenKarte />}
         <AufraeumHinweis />
       </div>

@@ -23,3 +23,18 @@ export function gesamtUebernahme(erg: Zeile[], pid: string, krit: Zeile) {
   }
   return { uebernehmen, konflikt, zeilen };
 }
+
+/** Wer muss nachschreiben? Kinder mit Status krank/fehlt bei einer Prüfung (ohne Wert), je Prüfung – neueste zuerst. */
+export function nachschreiben(pruefungen: Zeile[], ergebnisse: Zeile[], aktiv: string[]): { pruefung: Zeile; kinder: string[] }[] {
+  const da = new Set(aktiv);
+  return pruefungen
+    .map((p) => ({
+      pruefung: p,
+      kinder: [...new Set(ergebnisse
+        .filter((e) => String(e.PruefungID) === String(p.ID) && !e.KriteriumID && /^(krank|fehlt)$/i.test(String(e.Status ?? "")) && da.has(String(e.Kind)))
+        .filter((e) => !ergebnisse.some((x) => String(x.PruefungID) === String(p.ID) && x.Kind === e.Kind && x.Wert != null && x.Wert !== ""))
+        .map((e) => String(e.Kind)))].sort(),
+    }))
+    .filter((x) => x.kinder.length)
+    .sort((a, b) => String(b.pruefung.Datum ?? "").localeCompare(String(a.pruefung.Datum ?? "")));
+}

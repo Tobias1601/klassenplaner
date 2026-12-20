@@ -31,12 +31,20 @@ export function wochentag(iso: string): number {
   return ((new Date(ms(iso)).getUTCDay() + 6) % 7) + 1;
 }
 
+/** Montag der SW 1 – aus der Tabelle „Schuljahr“ (beim Start gesetzt), sonst aus der Konfiguration */
+let beginnJetzt = KONFIG.schuljahrBeginn;
+export function schuljahrSetzen(beginn: string | null | undefined): void {
+  if (!beginn || !/^\d{4}-\d\d-\d\d$/.test(beginn)) return;
+  beginnJetzt = plusTage(beginn, 1 - wochentag(beginn)); // immer ein Montag
+}
+export const schuljahrBeginn = (): string => beginnJetzt;
+
 /** Schulwoche = floor((Datum − Beginn) / 7) + 1 */
-export function schulwoche(iso: string, beginn = KONFIG.schuljahrBeginn): number {
+export function schulwoche(iso: string, beginn = beginnJetzt): number {
   return Math.floor(tageZwischen(beginn, iso) / 7) + 1;
 }
 
-export function montagDerSW(sw: number, beginn = KONFIG.schuljahrBeginn): string {
+export function montagDerSW(sw: number, beginn = beginnJetzt): string {
   return plusTage(beginn, (sw - 1) * 7);
 }
 

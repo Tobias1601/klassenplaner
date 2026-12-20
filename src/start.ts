@@ -1,4 +1,5 @@
 /** Ablauf beim Start: Anmeldung prüfen, OneDrive prüfen, Namensliste laden. */
+import { schuljahrSetzen } from "./daten/datum";
 import { anmeldungVorbereiten, zugriffstoken } from "./auth/anmeldung";
 import { Namensliste } from "./datenschutz/namensliste";
 import { GraphClient } from "./graph/client";
@@ -44,7 +45,12 @@ export async function verbinden(s: Speicher): Promise<void> {
     phase.value = "einrichtung";
     return;
   }
-  const [kinder, personen] = await Promise.all([s.lesen("namensliste", "Kinder"), s.lesen("einstellungen", "Personen")]);
+  const [kinder, personen, schuljahr] = await Promise.all([
+    s.lesen("namensliste", "Kinder"),
+    s.lesen("einstellungen", "Personen"),
+    s.lesen("einstellungen", "Schuljahr").catch(() => []),
+  ]);
+  schuljahrSetzen(String(schuljahr[0]?.Beginn ?? "") || null);
   namensliste.value = Namensliste.ausZeilen(kinder);
   // GeaendertVon = Personen-Kürzel, wenn das Konto in der Personenliste steht
   const ich = personen.find((p) => String(p.Konto ?? "").toLowerCase() === s.bearbeiter.toLowerCase());

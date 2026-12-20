@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from "fflate";
 /**
  * Demo-Speicher NUR für die Entwicklung: hält erfundene Daten im Arbeitsspeicher.
  * Wird im fertigen Build nicht mitgeliefert (dynamischer Import nur bei import.meta.env.DEV).
@@ -20,12 +21,25 @@ const f = (id: string, name: string, ordner = false): DateiEintrag => ({
   ordner,
   geaendert: "2026-11-20",
 });
+/** Erfundener Periodenplan als kleine Word-Datei (Aufbau wie die echten) */
+function demoPeriodenplan(fach: "M" | "D"): Uint8Array {
+  const zeilen =
+    fach === "M"
+      ? ["Periode 1", "Dauer:", "Zahlenraum bis 10 000", "Lernziele: Zahlen darstellen, ordnen, runden.", "AK Teil A:", "• S. 33–37: Große Zahlen",
+         "Linien und Winkel", "Lernziele: rechte Winkel erkennen.", "AK Teil A:", "• S. 50/51: Winkel",
+         "Periode 2", "Dauer:", "Multiplikation & Division", "Lernziele: Einmaleins übertragen.", "• S. 57–59: Malrechnen", "Brüche", "Lernziele: Bruchteile benennen.", "IM ☆ S. 40"]
+      : ["Periode 1MO 14.09.", "Thema:", "✓", "Nomen, Lesen, Bildergeschichte", "Nomen: Lesebuch – Sprache S. 6-15",
+         "Periode 2DI 03.11.", "Thema:", "✓", "Personenbeschreibung, Pronomen", "Pronomen: Lesebuch – Sprache S. 21-27", "Wortfelder: Lesebuch – Sprache S. 17-20"];
+  const xml = `<w:document><w:body>${zeilen.map((z) => `<w:p><w:r><w:t>${z.replace(/&/g, "&amp;")}</w:t></w:r></w:p>`).join("")}</w:body></w:document>`;
+  return zipSync({ "word/document.xml": strToU8(xml) });
+}
+
 const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   p4d: [f("jahr", "2026-27", true), f("mat", "Material", true), f("nl", "Namensliste.xlsx")],
   jahr: [f("sw", "Schulwochen", true), f("pl", "1_Übersicht.xlsx"), f("lb", "2_Lernbegleitung.xlsx")],
   sw: [f("sw13", "SW13", true)],
   sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
-  mat: [f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
+  mat: [f("pm", "Periodenplan Mathematik Demo.docx"), f("pd", "Periodenplan Deutsch Demo.docx"), f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
   meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true), f("rp", "Raumplan Demo.xlsx")],
   wz: [f("wz1", "Klassen_Timer_v3.html"), f("wz2", "Heft-Editor.html"), f("wz3", "Anleitung.pdf")],
   gd: [f("gdm", "Mathematik", true), f("gdd", "Deutsch", true), f("gd1", "Elternbrief Oktober.docx")],
@@ -328,6 +342,7 @@ export class DemoSpeicher implements Speicher {
   async dateiInhalt(o: { driveId: string; id: string }): Promise<Blob> {
     await new Promise((r) => setTimeout(r, 200));
     const name = Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.name ?? "Werkzeug";
+    if (o.id === "pm" || o.id === "pd") return new Blob([demoPeriodenplan(o.id === "pm" ? "M" : "D") as Uint8Array<ArrayBuffer>]);
     const html = `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>${name}</title>` +
       `<body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><div><h1>${name}</h1><p>Demo-Werkzeug (erfunden)</p><pre id="p4d"></pre></div>` +
       `<script>document.getElementById("p4d").textContent = JSON.stringify(window.P4D && { vorschlag: window.P4D.lernwoerter && window.P4D.lernwoerter.sw, wochen: (window.P4D.wochen || []).map(function (w) { return w.sw + ": " + w.liste.length + " Wörter"; }) }, null, 1);</` + `script></body></html>`;

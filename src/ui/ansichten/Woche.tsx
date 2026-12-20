@@ -11,7 +11,7 @@ import { linksIn } from "../../daten/links";
 import { LinkKnopf } from "../DateiWahl";
 import { Verknuepfungen } from "../Verknuepfungen";
 import { nichtGeschafft } from "../nichtGeschafft";
-import { PlanungsZeile } from "../PlanungsCheck";
+import { EinteilenKnopf, PlanungsZeile } from "../PlanungsCheck";
 import { stundenMitThema, themenDerWoche, Wochenplan, type Thema } from "../Wochenplan";
 import { Wochenordner } from "../Wochenordner";
 import { Bestaetigen, DateiLink, kindName, Laden, Seite, Txt, useAutoHoehe, useFaecher, useSchmal } from "../gemeinsam";
@@ -113,7 +113,7 @@ export function Woche({ sw: swWahl }: { sw: number | null }) {
       <div class="woche-layout">
         <div class="wochenraster-rahmen">
         <ThemenLeiste themen={themen} stunden={stunden.filter((x) => tage.includes(String(x.Datum)))} zurPlanung={() => setAnsicht("planung")} schmal={schmal} />
-        <PlanungsZeile sw={sw} />
+        <div class="zeile eng"><PlanungsZeile sw={sw} /><EinteilenKnopf sw={sw} /></div>
         {schmal && (
           <div class="segment tag-wahl" role="tablist" aria-label="Tag wählen">
             {tage.map((d, i) => (

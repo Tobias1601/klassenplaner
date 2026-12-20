@@ -780,3 +780,57 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
   .symbolknopf { min-width: 33px; padding: 0 0.2rem; }
   .marke .etikett { padding: 0.05rem 0.35rem; font-size: 0.7rem; }
 }
+
+/* Jahresplan */
+.jahr-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+.periode-karte { display: flex; flex-direction: column; gap: 0.4rem; }
+.periode-karte.jetzt { outline: 2px solid var(--akzent); }
+.periode-karte h2 { font-size: 1rem; margin: 0; }
+.plan-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.plan-kopf { flex-wrap: nowrap; align-items: flex-start; }
+.plan-haken { width: 1.1rem; flex-shrink: 0; color: var(--leise); text-align: center; }
+.plan-liste li.dran .plan-haken { color: var(--staerke); font-weight: 700; }
+.plan-titel { text-align: left; flex: 1; color: var(--text); text-decoration: none; font: inherit; }
+.plan-titel:disabled { cursor: default; opacity: 1; }
+.plan-titel:not(:disabled):hover { text-decoration: underline; }
+.plan-kopf .klein-knopf { opacity: 0; min-height: 24px; padding: 0 0.3rem; }
+.plan-liste li:hover .klein-knopf, .plan-kopf .klein-knopf:focus-visible { opacity: 1; }
+.plan-details { padding: 0.2rem 0 0.4rem 1.6rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.plan-details p { margin: 0; }
+.plan-material { white-space: pre-wrap; color: var(--leise); }
+.periode-dran { border-top: 1px solid var(--linie); padding-top: 0.4rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.periode-vorschlaege { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.check-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.check-liste li { display: flex; gap: 0.6rem; align-items: flex-start; flex-wrap: wrap; padding: 0.5rem 0; border-bottom: 1px solid var(--linie); }
+.check-liste .etikett { flex-shrink: 0; min-width: 6rem; text-align: center; }
+.check-text { flex: 1; min-width: 14rem; }
+.check-knoepfe { display: flex; gap: 0.3rem; }
+
+/* Vertretungsblatt */
+.vertretung td { vertical-align: top; }
+.vertretung-einf { white-space: pre-wrap; margin-top: 0.2rem; }
+.vertretung-aufgaben { margin: 0.3rem 0; padding-left: 1.3rem; }
+.vertretung-hinweise h3 { margin: 0 0 0.3rem; font-size: 1.1rem; }
+.vertretung-hinweise textarea { width: 100%; }
+.vertretung-text { white-space: pre-wrap; }
+.vertretung-linien { height: 6rem; background: repeating-linear-gradient(#fff 0 1.9rem, #bbb 1.9rem 2rem); }
+.nur-druck { display: none; }
+@media print {
+  .nur-druck { display: block; }
+  .vertretung-hinweise textarea { display: none; }
+  .seite:has(.vertretung) > .seiten-kopf { display: none !important; }
+}
+/* Nachschreiben / HÜ */
+.nachschreib-liste li { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: baseline; }
+.nachschreib-liste .kinder { color: var(--leise); }
+.ueberblick-fach { margin-bottom: 0.7rem; }
+.ueberblick-verlauf { display: flex; align-items: flex-end; gap: 3px; height: 2.6rem; margin-top: 0.3rem; }
+.ueberblick-verlauf a { width: 12px; border-radius: 3px 3px 0 0; display: block; }
+.perioden-tabelle input[type="number"] { width: 4.5rem; }
+.wechsel-box { border: 1px solid var(--linie); border-radius: 10px; padding: 0.6rem 0.9rem; margin-top: 0.6rem; }
+.wechsel-box ol { padding-left: 1.2rem; }
+.vertretung td:first-child { white-space: nowrap; }
+.vertretung-hinweise textarea { background: #fff; color: #111; border: 1px solid #999; border-radius: 6px; padding: 0.4rem; font: inherit; }
+.vertretung-hinweise textarea::placeholder { color: #777; }
+.einfach li.ueberblick-beob { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; }
+.ueberblick-beob .chips { margin-top: 0.2rem; }

@@ -75,6 +75,7 @@ Fehlermeldung „in Excel geöffnet“ → bitten, die Datei in Excel zu schlie�
 | `Termine` | Termine, Fristen, freie Tage | `Datum`, `Uhrzeit` (`HH:MM` oder leer), `Text`, `Art` = `Termin` / `Frist` / `Schulfrei` |
 | `Aufgaben` | To-dos | `Aufgabe`, `Beschreibung`, `Prioritaet` (`!`, `!!`, `!!!`), `Wer` (Personen-Kürzel aus `Personen`, mehrere mit `;`), `Faellig` (Datum) oder `Immer` = true, `Erledigt` = false, `Privat` = eigenes Personen-Kürzel → nur diese Person sieht sie in der App |
 | `Lernwoerter` | Lernwörter einer Woche | `SW`, `Nr` (1, 2 …), `Wort` (Nomen mit Artikel), `Satz` |
+| `Periodenplan` | Jahresplan je Fach und Periode (meist im Planer aus der Word-Datei eingelesen) | `Fach`, `Periode` (1–6), `Nr`, `Thema`, `Ziele`, `Material` |
 | `Verknuepfungen` | Material zu einem Thema/einer Woche | `ZielTyp` = `Thema` (oder `Woche`), `ZielID` (= `ID` der Wochenplan- bzw. Wochen-Zeile), `Pfad`, `Name` (Dateiname), `Titel`. **`DriveItemId`, `MimeTyp`, `Url` leer lassen** – die App sucht die Datei über den Pfad und ergänzt sie. Alternativ `Url` mit einem https-Link. |
 | `Wochen` | Info-Zeile je Schulwoche | `SW`, `Info` |
 

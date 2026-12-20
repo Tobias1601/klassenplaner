@@ -17,3 +17,4 @@ Startprompt*.md
 
 # Skill-Paket zum Hochladen in Claude (wird aus claude-skill/ erzeugt)
 claude-skill/*.zip
+.lokal-test/

@@ -12,6 +12,7 @@ import { gehe, link } from "../route";
 const teile = (s: unknown) => String(s ?? "").split(";").map((x) => x.trim()).filter(Boolean);
 
 const REITER: [string, string][] = [
+  ["U", "Überblick"],
   ["D", "Deutsch"],
   ["M", "Mathematik"],
   ["DOW", "DOW"],
@@ -47,7 +48,7 @@ export function KindProfil({ kuerzel }: { kuerzel: string | null }) {
 }
 
 function Profil({ kz }: { kz: string }) {
-  const [reiter, setReiter] = useState("D");
+  const [reiter, setReiter] = useState("U");
   const kinder = (namensliste.value?.kinder ?? []).filter((k) => k.aktiv);
   const kind = namensliste.value?.kind(kz);
   const i = kinder.findIndex((k) => k.kuerzel === kz);
@@ -72,8 +73,81 @@ function Profil({ kz }: { kz: string }) {
           <button key={k} role="tab" aria-selected={reiter === k} class={"knopf" + (reiter === k ? " haupt" : "")} onClick={() => setReiter(k)}>{n}</button>
         ))}
       </div>
-      {reiter === "N" ? <Notizen kz={kz} /> : <Fachreiter kz={kz} reiter={reiter} />}
+      {reiter === "N" ? <Notizen kz={kz} /> : reiter === "U" ? <Ueberblick kz={kz} /> : <Fachreiter kz={kz} reiter={reiter} />}
     </Seite>
+  );
+}
+
+/** Alles Wichtige auf einen Blick – z. B. fürs Zeugnis oder ein Gespräch: Leistungen je Fach, Beobachtungen, nächste Schritte, HÜ. */
+function Ueberblick({ kz }: { kz: string }) {
+  const pruef = useTabelle("leistungen", "Pruefungen");
+  const erg = useTabelle("leistungen", "Ergebnisse");
+  const beob = useTabelle("lernbegleitung", "Beobachtungen");
+  const hue = useTabelle("lernbegleitung", "Hausuebung") ?? [];
+  const ampel = useAmpel("Prozent");
+  if (!pruef || !erg || !beob) return <Laden />;
+  const meineBeob = beob.filter((b) => teile(b.Kinder).includes(kz)).sort((a, b) => String(b.Datum).localeCompare(String(a.Datum)));
+  const fuerZeugnis = meineBeob.filter((b) => b.Zeugnis === true || String(b.Zeugnis ?? "").trim() && String(b.Zeugnis) !== "false");
+  const schritte = meineBeob.filter((b) => String(b.NextStep ?? "").trim()).slice(0, 5);
+  const offen = pruef.filter((p) => {
+    const g = ergebnis(erg, p.ID, kz, null);
+    return g && /^(krank|fehlt)$/i.test(String(g.Status ?? ""));
+  });
+  const fach = (f: string) => {
+    const liste = pruef.filter((p) => p.Fach === f && p.Skala !== "Plus").sort((a, b) => String(a.Datum ?? "").localeCompare(String(b.Datum ?? "")));
+    const werte = liste.map((p) => ({ p, pr: prozent(p, ergebnis(erg, p.ID, kz, null)) })).filter((x) => x.pr !== null) as { p: Zeile; pr: number }[];
+    const schnitt = werte.length ? werte.reduce((s, x) => s + x.pr, 0) / werte.length : null;
+    return { werte, schnitt };
+  };
+  return (
+    <div class="raster">
+      <section class="karte">
+        <h2>Leistungen</h2>
+        {(["D", "M"] as const).map((f) => {
+          const { werte, schnitt } = fach(f);
+          const farbe = ampel(schnitt);
+          return (
+            <div key={f} class="ueberblick-fach">
+              <strong>{f === "D" ? "Deutsch" : "Mathematik"}</strong>{" "}
+              {schnitt === null ? <span class="leise">noch keine Werte</span> : (
+                <>
+                  <span class="ampel" style={farbe ? { background: farbe, color: textAuf(farbe) } : undefined}>Ø {Math.round(schnitt * 100)} %</span>
+                  <span class="leise klein"> aus {werte.length}</span>
+                  <div class="ueberblick-verlauf">
+                    {werte.map((x) => {
+                      const c = ampel(x.pr);
+                      return <a key={String(x.p.ID)} href={link("leistungen", String(x.p.ID))} title={`${String(x.p.Titel)}: ${Math.round(x.pr * 100)} %`} style={{ height: `${Math.max(8, x.pr * 100)}%`, background: c ?? "var(--leise)" }} />;
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })}
+        {offen.length > 0 && <p class="klein"><strong>Nachschreiben:</strong> {offen.map((p) => `${String(p.Fach)} ${String(p.Titel)}`).join(", ")}</p>}
+        <p class="klein"><strong>Hausübung fehlt:</strong> D {hue.filter((h) => h.Kind === kz && h.Fach === "D").length}× · M {hue.filter((h) => h.Kind === kz && h.Fach === "M").length}×</p>
+      </section>
+      <section class="karte">
+        <h2>Fürs Zeugnis <span class="leise">({fuerZeugnis.length})</span></h2>
+        {!fuerZeugnis.length && <p class="leise klein">Noch keine Beobachtung fürs Zeugnis markiert. ({meineBeob.length} Beobachtungen insgesamt{meineBeob[0] ? `, zuletzt ${kurz(String(meineBeob[0].Datum))}` : ""})</p>}
+        <ul class="einfach">
+          {fuerZeugnis.slice(0, 8).map((b) => (
+            <li key={String(b.ID)} class="ueberblick-beob">
+              <span class="datum">{kurz(String(b.Datum))}</span>
+              <div><Txt t={b.Beobachtung} /><div class="chips">{teile(b.Bereiche).map((x) => <BereichChip key={x} name={x} />)}</div></div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {schritte.length > 0 && (
+        <section class="karte">
+          <h2>Nächste Schritte</h2>
+          <ul class="einfach">
+            {schritte.map((b) => <li key={String(b.ID)}><span class="datum">{kurz(String(b.Datum))}</span> <Txt t={b.NextStep} /></li>)}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 }
 

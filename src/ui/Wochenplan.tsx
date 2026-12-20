@@ -4,6 +4,8 @@
  * Gespeichert in 1_Übersicht.xlsx, Tabelle „Wochenplan“ (eine Zeile je Fach und Teil) – auch direkt in Excel befüllbar.
  */
 import { link } from "./route";
+import { behandelt } from "../daten/periodenplan";
+import { themenDerPeriode } from "./ansichten/Jahr";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Zeile } from "../daten/schema";
 import { aendern, aktuell, alsEinSchritt, loeschen, neu, schuetzen, useTabelle, zumBearbeiten } from "../daten/store";
@@ -103,6 +105,7 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
             <div key={fach} class="wochenplan-fach" style={{ "--fach": farbe || "var(--linie)" }}>
               <h3>{String(faecher.get(fach)?.Name ?? fach)}</h3>
               <FachBuecher fach={fach} fachName={String(faecher.get(fach)?.Name ?? fach)} />
+              <PeriodenVorschlaege sw={sw} fach={fach} diese={diese} />
               {TEILE.map((teil) => {
                 const z = finde(diese, sw, fach, teil);
                 const schl = `${fach}|${teil}`;
@@ -123,6 +126,32 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
       </div>
       <p class="leise klein">Wird beim Verlassen eines Feldes gespeichert – in 1_Übersicht.xlsx, Blatt „Wochenplan“. Einteilen: unter „Stunden“ ein Thema auf eine Stunde ziehen oder die Stunde antippen.</p>
     </section>
+  );
+}
+
+/** Themen aus dem Periodenplan, die in dieser Periode noch nicht geplant sind – Klick trägt sie als nächstes freies Thema ein */
+function PeriodenVorschlaege({ sw, fach, diese }: { sw: number; fach: string; diese: Zeile[] }) {
+  const plan = useTabelle("planer", "Periodenplan") ?? [];
+  const perioden = useTabelle("einstellungen", "Perioden") ?? [];
+  const alle = useTabelle("planer", "Wochenplan") ?? [];
+  const p = perioden.find((x) => sw >= Number(x.SWVon) && sw <= Number(x.SWBis));
+  if (!p) return null;
+  const meine = plan.filter((x) => x.Fach === fach && Number(x.Periode) === Number(p.Nr)).sort((a, b) => Number(a.Nr) - Number(b.Nr));
+  if (!meine.length) return null;
+  const schon = themenDerPeriode(alle, fach, Number(p.SWVon), Number(p.SWBis)).map((t) => zumBearbeiten(String(t.Thema)));
+  const offen = meine.filter((x) => !behandelt(zumBearbeiten(String(x.Thema)), schon));
+  const frei = (["1", "2", "3"] as const).find((t) => !finde(diese, sw, fach, t)?.Thema);
+  return (
+    <div class="periode-vorschlaege klein">
+      <a class="leise" href={link("jahr")} title="Jahresplan öffnen">Periode {String(p.Nr)}{offen.length ? ", noch offen:" : ": alle Themen geplant ✓"}</a>
+      {offen.map((x) => (
+        <button key={String(x.ID)} type="button" class="chip knopf-chip" disabled={!frei}
+          title={frei ? `Als ${TEIL_NAME[frei]} eintragen` : "Thema 1–3 sind schon belegt"}
+          onClick={() => frei && void feldSpeichern(sw, fach, frei, "Thema", zumBearbeiten(String(x.Thema))).catch(() => undefined)}>
+          + {zumBearbeiten(String(x.Thema))}
+        </button>
+      ))}
+    </div>
   );
 }
 

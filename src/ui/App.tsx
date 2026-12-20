@@ -24,6 +24,8 @@ import { Aemter } from "./ansichten/Aemter";
 import { Gespraech } from "./ansichten/Gespraech";
 import { Links } from "./ansichten/Links";
 import { WochenplanDruck } from "./ansichten/WochenplanDruck";
+import { Jahr } from "./ansichten/Jahr";
+import { Vertretung } from "./ansichten/Vertretung";
 import { pfadLinksAufloesen } from "./pfadLinks";
 import { laden } from "../daten/store";
 import { Werkzeuge } from "./Werkzeuge";
@@ -31,7 +33,7 @@ import { Seite } from "./gemeinsam";
 
 /** Menü in drei Gruppen */
 const GRUPPEN: [string, [string, string][]][] = [
-  ["Unterricht", [["heute", "Heute"], ["woche", "Woche"], ["werkzeuge", "Werkzeuge"], ["schnell", "Links"]]],
+  ["Unterricht", [["heute", "Heute"], ["woche", "Woche"], ["jahr", "Jahresplan"], ["werkzeuge", "Werkzeuge"], ["schnell", "Links"]]],
   ["Kinder", [["beobachtungen", "Beobachtungen"], ["hausuebung", "Hausübung"], ["leistungen", "Leistungen"], ["kind", "Kinder"], ["sitzplan", "Sitzplan"], ["aemter", "Ämter"], ["zeugnis", "Zeugnis"]]],
   ["Organisation", [["aufgaben", "Aufgaben"], ["einstellungen", "Einstellungen"]]],
 ];
@@ -63,6 +65,10 @@ function Ansicht() {
       return <Gespraech kuerzel={rest[0] ?? null} />;
     case "woche":
       return <Woche sw={rest[0] ? Number(rest[0]) : null} />;
+    case "vertretung":
+      return <Vertretung datum={rest[0]} />;
+    case "jahr":
+      return <Jahr />;
     case "kinderplan":
       return <WochenplanDruck sw={Number(rest[0]) || 1} />;
     case "beobachtungen":
@@ -145,6 +151,8 @@ export function App() {
       ? "einstellungen"
       : route.value[0] === "kinderplan"
         ? "woche"
+        : route.value[0] === "vertretung"
+        ? "heute"
         : route.value[0] === "gespraech"
         ? "kind"
         : route.value[0] ?? "heute";

@@ -42,6 +42,7 @@ export function icsDatei(ereignisse: Ereignis[], jetzt: Date): string {
       `SUMMARY:${maskieren(e.titel)}`,
       ...(e.text ? [`DESCRIPTION:${maskieren(e.text)}`] : []),
       `TRANSP:${e.ganztags ? "TRANSPARENT" : "OPAQUE"}`,
+      ...(e.erinnern ? ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${maskieren(e.titel)}`, `TRIGGER:${e.erinnern}`, "END:VALARM"] : []),
       "END:VEVENT",
     );
   }

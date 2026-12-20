@@ -15,6 +15,8 @@ export interface Ereignis {
   ende: string;
   ganztags: boolean;
   text: string;
+  /** Erinnerung vorher, z. B. „-P2D“ (2 Tage) – für Fristen */
+  erinnern?: string;
 }
 
 export interface KalenderDaten {
@@ -53,11 +55,11 @@ export function kalenderSoll(d: KalenderDaten): Ereignis[] {
     const text = t(tm.Text) || (art === "Schulfrei" ? "schulfrei" : "Termin");
     const titel = art === "Frist" ? `Frist: ${text}` : art === "Schulfrei" && !/schulfrei/i.test(text) ? `${text} (schulfrei)` : text;
     const u = zeit(tm.Uhrzeit);
-    aus.push(
-      u
-        ? { schluessel: `termin:${tm.ID}`, titel, start: `${datum}T${u}:00`, ende: `${datum}T${plusMinuten(u, 60)}:00`, ganztags: false, text: "" }
-        : { schluessel: `termin:${tm.ID}`, titel, start: datum, ende: plusTage(datum, 1), ganztags: true, text: "" },
-    );
+    const e: Ereignis = u
+      ? { schluessel: `termin:${tm.ID}`, titel, start: `${datum}T${u}:00`, ende: `${datum}T${plusMinuten(u, 60)}:00`, ganztags: false, text: "" }
+      : { schluessel: `termin:${tm.ID}`, titel, start: datum, ende: plusTage(datum, 1), ganztags: true, text: "" };
+    if (art === "Frist") e.erinnern = "-P3D";
+    aus.push(e);
   }
   if (d.mitStunden) {
     const frei = new Set(d.termine.filter((x) => x.Art === "Schulfrei").map((x) => t(x.Datum)));
