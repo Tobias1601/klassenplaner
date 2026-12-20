@@ -10,7 +10,7 @@ const CSP = [
   "style-src 'self'",
   "img-src 'self' data: blob: https://*.sharepoint.com https://*.svc.ms",
   "connect-src 'self' https://login.microsoftonline.com https://graph.microsoft.com https://*.sharepoint.com",
-  "frame-src https://login.microsoftonline.com",
+  "frame-src https://login.microsoftonline.com blob:",
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",

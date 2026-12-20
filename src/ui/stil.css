@@ -834,3 +834,20 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .vertretung-hinweise textarea::placeholder { color: #777; }
 .einfach li.ueberblick-beob { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; }
 .ueberblick-beob .chips { margin-top: 0.2rem; }
+/* Periodenplan als Dokument (wie ein Blatt Papier) */
+.jahr-ansicht { margin-top: 0.6rem; }
+.docx-blatt { background: #fff; color: #111; border-radius: 10px; padding: 1.2rem 1.4rem; margin-top: 1rem; font-size: 0.9rem; line-height: 1.35; overflow-x: auto; }
+.docx-blatt p { margin: 0.15rem 0; white-space: pre-wrap; }
+.docx-blatt .docx-titel { font-size: 1.15rem; font-weight: 700; margin: 0.6rem 0 0.3rem; }
+.docx-blatt .docx-liste::before { content: "• "; }
+.docx-tabelle { border-collapse: collapse; width: 100%; margin: 0.6rem 0 1.2rem; }
+.docx-tabelle td { border: 1px solid #888; padding: 0.3rem 0.45rem; vertical-align: top; min-width: 4rem; }
+.docx-tabelle .docx-tabelle { margin: 0.2rem 0; }
+.docx-blatt strong { color: #000; }
+.pdf-ansicht { width: 100%; height: calc(100vh - 13rem); min-height: 30rem; border: 0; border-radius: 10px; margin-top: 1rem; background: #fff; }
+@media print {
+  .seite:has(.docx-blatt) > .seiten-kopf, .seite:has(.docx-blatt) .segment { display: none !important; }
+  .docx-blatt { padding: 0; font-size: 9pt; }
+}
+.docx-tabelle td { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+.docx-blatt { tab-size: 2; }

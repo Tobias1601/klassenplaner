@@ -21,6 +21,27 @@ const f = (id: string, name: string, ordner = false): DateiEintrag => ({
   ordner,
   geaendert: "2026-11-20",
 });
+/** kleinste gültige PDF mit einer Zeile Text */
+const DEMO_PDF = (() => {
+  const teile = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    "<< /Length 60 >>\nstream\nBT /F1 20 Tf 60 760 Td (Periodenplan Mathematik - Demo-PDF) Tj ET\nendstream",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const pos: number[] = [];
+  teile.forEach((t, i) => {
+    pos.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${t}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${teile.length + 1}\n0000000000 65535 f \n${pos.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}`;
+  pdf += `trailer\n<< /Size ${teile.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return pdf;
+})();
+
 /** Erfundener Periodenplan als kleine Word-Datei (Aufbau wie die echten) */
 function demoPeriodenplan(fach: "M" | "D"): Uint8Array {
   const zeilen =
@@ -30,7 +51,18 @@ function demoPeriodenplan(fach: "M" | "D"): Uint8Array {
          "Periode 2", "Dauer:", "Multiplikation & Division", "Lernziele: Einmaleins übertragen.", "• S. 57–59: Malrechnen", "Brüche", "Lernziele: Bruchteile benennen.", "IM ☆ S. 40"]
       : ["Periode 1MO 14.09.", "Thema:", "✓", "Nomen, Lesen, Bildergeschichte", "Nomen: Lesebuch – Sprache S. 6-15",
          "Periode 2DI 03.11.", "Thema:", "✓", "Personenbeschreibung, Pronomen", "Pronomen: Lesebuch – Sprache S. 21-27", "Wortfelder: Lesebuch – Sprache S. 17-20"];
-  const xml = `<w:document><w:body>${zeilen.map((z) => `<w:p><w:r><w:t>${z.replace(/&/g, "&amp;")}</w:t></w:r></w:p>`).join("")}</w:body></w:document>`;
+  const absatz = (z: string, fett = false) => `<w:p><w:r>${fett ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t>${z.replace(/&/g, "&amp;")}</w:t></w:r></w:p>`;
+  const zelle = (inhalt: string, pr = "") => `<w:tc><w:tcPr>${pr}</w:tcPr>${inhalt}</w:tc>`;
+  // wie die echten Pläne: je Periode eine Tabelle, links die Periode (senkrecht verbunden), rechts die Themen
+  const perioden: string[][] = [];
+  for (const z of zeilen) (/^Periode/.test(z) ? perioden.push([z]) : perioden[perioden.length - 1]?.push(z));
+  const tabelle = (teil: string[]) => {
+    const [kopf, ...rest] = teil;
+    const gruppen: string[][] = [];
+    for (const z of rest) (fach === "M" && rest[rest.indexOf(z) + 1]?.startsWith("Lernziele") ? gruppen.push([z]) : (gruppen[gruppen.length - 1] ?? gruppen[gruppen.push([]) - 1]).push(z));
+    return `<w:tbl>${gruppen.map((g, i) => `<w:tr>${zelle(i ? "<w:p/>" : absatz(kopf, true), i ? "<w:vMerge/>" : '<w:vMerge w:val="restart"/><w:shd w:fill="FFF2CC"/>')}${zelle(absatz(g[0], true))}${zelle(g.slice(1).map((x) => absatz(x)).join("") || "<w:p/>")}</w:tr>`).join("")}</w:tbl>`;
+  };
+  const xml = `<w:document><w:body>${absatz(`Periodenplan ${fach === "M" ? "Mathematik" : "Deutsch"} (Demo)`, true)}${perioden.map(tabelle).join("")}</w:body></w:document>`;
   return zipSync({ "word/document.xml": strToU8(xml) });
 }
 
@@ -39,7 +71,7 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   jahr: [f("sw", "Schulwochen", true), f("pl", "1_Übersicht.xlsx"), f("lb", "2_Lernbegleitung.xlsx")],
   sw: [f("sw13", "SW13", true)],
   sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
-  mat: [f("pm", "Periodenplan Mathematik Demo.docx"), f("pd", "Periodenplan Deutsch Demo.docx"), f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
+  mat: [f("pm", "Periodenplan Mathematik Demo.docx"), f("pd", "Periodenplan Deutsch Demo.docx"), f("pmpdf", "Periodenplan Mathematik Demo.pdf"), f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
   meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true), f("rp", "Raumplan Demo.xlsx")],
   wz: [f("wz1", "Klassen_Timer_v3.html"), f("wz2", "Heft-Editor.html"), f("wz3", "Anleitung.pdf")],
   gd: [f("gdm", "Mathematik", true), f("gdd", "Deutsch", true), f("gd1", "Elternbrief Oktober.docx")],
@@ -342,6 +374,7 @@ export class DemoSpeicher implements Speicher {
   async dateiInhalt(o: { driveId: string; id: string }): Promise<Blob> {
     await new Promise((r) => setTimeout(r, 200));
     const name = Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.name ?? "Werkzeug";
+    if (o.id === "pmpdf") return new Blob([DEMO_PDF], { type: "application/pdf" });
     if (o.id === "pm" || o.id === "pd") return new Blob([demoPeriodenplan(o.id === "pm" ? "M" : "D") as Uint8Array<ArrayBuffer>]);
     const html = `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>${name}</title>` +
       `<body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><div><h1>${name}</h1><p>Demo-Werkzeug (erfunden)</p><pre id="p4d"></pre></div>` +
