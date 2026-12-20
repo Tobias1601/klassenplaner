@@ -201,7 +201,7 @@ function Bloecke({ b }: { b: Block[] }) {
               {tabellenRaster(x).map((zeile, j) => (
                 <tr key={j}>
                   {zeile.map(({ zelle, zeilen }, k) => (
-                    <td key={k} colSpan={zelle.spalten > 1 ? zelle.spalten : undefined} rowSpan={zeilen > 1 ? zeilen : undefined} style={zelle.farbe ? { background: zelle.farbe } : undefined}>
+                    <td key={k} colSpan={zelle.spalten > 1 ? zelle.spalten : undefined} rowSpan={zeilen > 1 ? zeilen : undefined} class={zelle.farbe ? "gefaerbt" : undefined} style={zelle.farbe ? { "--zf": zelle.farbe } : undefined}>
                       <Bloecke b={zelle.inhalt} />
                     </td>
                   ))}
