@@ -162,7 +162,7 @@ Allgemeine Regeln:
 | `Kompetenzen` | `Kuerzel` (M1–M6), `Bereich`, `Kerntaetigkeit`, `Schluesselverben`, `Bedeutung`, `TypischeAufgaben`, `Abgrenzung` |
 | `Zeugnisbausteine` | `Kuerzel` (L1…A3), `Teil`, `Aussage`, `Kurzlabel`, `WoranBeobachtet`, `IdeenNextStep` |
 | `Personen` | `Kuerzel`, `Anzeigename`, `Konto` (Microsoft-Anmeldename, ordnet `GeaendertVon` zu), `Aktiv` |
-| `Listen` | `Liste`, `Wert`, `Reihenfolge` (Einschätzung, Priorität, Homeroom, Prüfungsart, Status, Termin-Art, Notiz-Art, Plus-Skala). Außerdem: `Werkzeuge` und `Raumplan` (gewählter Ort, `driveId⇥id⇥Name`) und `Ansicht:<Kürzel>` (Ansicht-Einstellungen eines Kontos als JSON, schreibt die App) |
+| `Listen` | `Liste`, `Wert`, `Reihenfolge` (Einschätzung, Priorität, Homeroom, Prüfungsart, Status, Termin-Art, Notiz-Art, Plus-Skala). Außerdem: `Werkzeuge` und `Raumplan` (gewählter Ort, `driveId⇥id⇥Name`), `Buch` (Schulbuch: `Fach \| Kurztitel \| Dateiname \| od:…`) und `Ansicht:<Kürzel>` (Ansicht-Einstellungen eines Kontos als JSON, schreibt die App) |
 | `Ampel` | `Liste` (Prozent/HÜ), `Von`, `Bis`, `Farbe`, `Bezeichnung` |
 | `Schnellzugriff` | `ID`, `Spalte`, `Titel`, `ZielTyp` (Datei/URL/Ansicht), `Ziel`, `Reihenfolge` |
 
@@ -265,6 +265,11 @@ Die App sucht die Datei beim Start und beim Anzeigen und trägt `DriveItemId`, `
 - Toleriert: „\“ statt „/“, führendes „/“, Groß-/Kleinschreibung, ein vorangestellter Datenordner-Name und alte Google-Namen mit „/“ statt „_“
   (`Schul-/Kalenderwochen/…/SW 14 / KW 51/…`).
 - Nicht gefunden → in der App „⚠ nicht gefunden – nochmal“ beim Thema; die Zeile bleibt unverändert.
+
+## Schulbücher
+
+Einrichten: Woche › Planung › „+ Schulbücher“ beim Fach. Steht ein Kurztitel in einem Text (`AK_A S. 42`), zeigt die App ihn als Link
+zum Buch – auch wenn der Text direkt in Excel oder vom Chat kommt. Regeln: `src/daten/buecher.ts`.
 
 ## „Aus Chat einfügen“ (Woche › Planung)
 

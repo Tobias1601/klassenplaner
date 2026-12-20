@@ -700,3 +700,12 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .raum.belegt { color: var(--leise); background: color-mix(in srgb, var(--leise) 18%, transparent); }
 .raumplan-knoepfe { display: inline-flex; gap: 0.5rem; margin-left: 0.4rem; }
 @media print { .text-rahmen { padding-bottom: 0 !important; } .stundenzelle .text.mass { visibility: visible; display: block; -webkit-line-clamp: unset; overflow: visible; } .text-schicht, .raumplan-knoepfe { display: none; } .mehr-knopf, .texte-kurz { display: none; } }
+
+/* Schulbücher */
+.fach-buecher { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.buch-wahl { width: auto; max-width: 9rem; padding-top: 0.15rem; padding-bottom: 0.15rem; min-height: 0; }
+.buch-liste { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.buch-liste li { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 0.6rem; }
+.buch-liste li > span { overflow-wrap: anywhere; }
+/* Links-Seite */
+.links-gruppen { display: flex; flex-direction: column; gap: 0.8rem; }

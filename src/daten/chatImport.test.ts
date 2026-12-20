@@ -120,6 +120,8 @@ describe("Chat-Import", () => {
     expect(a).toContain("Mo 2026-12-14: 1. D, 2. M");
     expect(a).toContain('"sw": 14');
     expect(a).toContain("M = Mathematik");
+    expect(a).not.toContain("Schulbücher");
+    expect(chatAnleitung(14, kontext({ buecher: [{ fach: "M", titel: "AK_A" }] }))).toContain("AK_A (M)\n- lernwoerter");
     expect(a).toContain("Schul-_Kalenderwochen/Periode 2/SW 14 _ KW 51/");
   });
 });

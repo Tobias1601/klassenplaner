@@ -36,6 +36,8 @@ export interface Kontext {
   stundenNr: string[];
   /** Stundenplan: Wochentag 1–5, Stunde, Fach-Kürzel (für Anleitung und Warnung bei falschem Fach) */
   stundenplan?: { wochentag: number; stunde: string; fach: string }[];
+  /** Schulbücher mit Kurztitel (Anleitung: genau so schreiben, dann verlinkt die App sie) */
+  buecher?: { fach: string; titel: string }[];
   /** Montag der Schulwoche (JJJJ-MM-TT) – für die Warnung, wenn ein Datum nicht in der Woche liegt */
   montag: string | null;
   wochenplan: Zeile[];
@@ -237,7 +239,7 @@ export function chatPlanen(
 }
 
 /** Anleitung für den Chat – mit den Fächern, Stunden und dem Montag dieser Woche. */
-export function chatAnleitung(sw: number, k: Pick<Kontext, "faecher" | "stundenNr" | "montag" | "stundenplan">): string {
+export function chatAnleitung(sw: number, k: Pick<Kontext, "faecher" | "stundenNr" | "montag" | "stundenplan" | "buecher">): string {
   const faecher = k.faecher.map((f) => `${f.kuerzel} = ${f.name}`).join(", ");
   const TAG = ["Mo", "Di", "Mi", "Do", "Fr"];
   const plan = [1, 2, 3, 4, 5]
@@ -275,7 +277,12 @@ Regeln:
   Nur Stunden des passenden Fachs nehmen – mein Stundenplan:
 ${plan || "(kein Stundenplan eingetragen)"}
 - material (optional): "pfad" relativ zum Datenordner mit „/“ (z. B. "Schul-_Kalenderwochen/Periode 2/SW 14 _ KW 51/SW14_Mathematik.pptx") ODER "url" (https-Link).
-- lernwoerter (optional): ersetzen die Lernwörter dieser Woche; Nomen mit Artikel.
+${
+    k.buecher?.length
+      ? `- Schulbücher: im Text immer genau mit diesem Kurztitel und Seite schreiben, z. B. "${k.buecher[0].titel} S. 42" – die App macht daraus einen Link. Keine Seitenzahlen erfinden.
+  ${k.buecher.map((b) => `${b.titel} (${b.fach})`).join(", ")}\n`
+      : ""
+  }- lernwoerter (optional): ersetzen die Lernwörter dieser Woche; Nomen mit Artikel.
 - Keine Kindernamen – höchstens Kürzel wie K01.
 - Felder, die du nicht weißt, weglassen.`;
 }

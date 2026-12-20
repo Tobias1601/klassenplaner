@@ -1,6 +1,7 @@
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { einstellen, einstellung } from "../../ansicht";
+import { anhaengen, BuchWahl } from "../Buecher";
 import { Raeume, raeumeFuer, RaumplanSchalter } from "../Raumplan";
 import { heute, kalenderwoche, kurz, montagDerSW, mitWochentag, plusTage, schulwoche, wochentag, WOCHENTAGE } from "../../daten/datum";
 import type { Zeile } from "../../daten/schema";
@@ -564,6 +565,13 @@ function ZellEditor(p: { zelle: Zelle; pause: boolean; themen: Thema[]; schliess
           Verwerfen
         </button>
         <LinkKnopf feld={ref} wert={text} setWert={setText} />
+        <BuchWahl
+          fach={fach || z.fach}
+          onWahl={(b) => {
+            setText(anhaengen(text, b));
+            ref.current?.focus();
+          }}
+        />
       </div>
       <span class="leise klein">Esc oder Klick daneben speichert und schließt</span>
     </div>

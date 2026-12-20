@@ -6,6 +6,7 @@ import { useTabelle } from "../daten/store";
 import { dateiArt, dateiName, mitZusatz, odLesen, zerlegen } from "../daten/links";
 import { klarnamen, melden, namensliste, speicher } from "../zustand";
 import { einschaetzungFarbe, farbStil, plusFarbe, themaFarbe } from "./farben";
+import { buchTeile } from "./Buecher";
 import { Symbol } from "./symbole";
 
 export function Laden() {
@@ -17,11 +18,14 @@ export function Txt({ t }: { t: unknown }) {
   const s = t == null ? "" : String(t);
   const l = namensliste.value;
   const zeigen = (x: string) => (l ? l.anzeigen(x, klarnamen.value) : x);
-  if (!s.includes("https://") && !s.includes("#/") && !s.includes("od:")) return <>{zeigen(s)}</>;
+  // Schulbuch im Text („AK_A S. 42“) → Link zum Buch
+  const mitBuch = (x: string) =>
+    buchTeile(x).map((b, i) => (b.buch ? <DateiLink key={`b${i}`} titel={b.text} url={b.buch.url} name={b.buch.datei} /> : zeigen(b.text)));
+  if (!s.includes("https://") && !s.includes("#/") && !s.includes("od:")) return <>{mitBuch(s)}</>;
   return (
     <>
       {zerlegen(s).map((teil, i) =>
-        teil.art === "text" ? zeigen(teil.text) : <DateiLink key={i} titel={zeigen(teil.titel)} url={teil.url} />,
+        teil.art === "text" ? mitBuch(teil.text) : <DateiLink key={i} titel={zeigen(teil.titel)} url={teil.url} />,
       )}
     </>
   );

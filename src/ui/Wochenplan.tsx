@@ -14,9 +14,10 @@ import { melden, speicher } from "../zustand";
 import { periodeVon } from "./planerLogik";
 import { wochenordnerWurzel, wochenSheetFinden } from "./Wochenordner";
 import { fachFarbe } from "./farben";
-import { useAutoHoehe, useFaecher } from "./gemeinsam";
+import { DateiLink, useAutoHoehe, useFaecher } from "./gemeinsam";
 import { Verknuepfungen } from "./Verknuepfungen";
 import { ChatEinfuegen } from "./ChatEinfuegen";
+import { alleBuecher, anhaengen, buchTeile, BuchWahl, BuecherEinrichten } from "./Buecher";
 
 export const TEILE = ["1", "2", "3", "Zusatz", "HÜ"] as const;
 export const TEIL_NAME: Record<string, string> = { "1": "Thema 1", "2": "Thema 2", "3": "Thema 3", Zusatz: "Zusatz", "HÜ": "Hausübung" };
@@ -99,6 +100,7 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
           return (
             <div key={fach} class="wochenplan-fach" style={{ "--fach": farbe || "var(--linie)" }}>
               <h3>{String(faecher.get(fach)?.Name ?? fach)}</h3>
+              <FachBuecher fach={fach} fachName={String(faecher.get(fach)?.Name ?? fach)} />
               {TEILE.map((teil) => {
                 const z = finde(diese, sw, fach, teil);
                 const schl = `${fach}|${teil}`;
@@ -122,14 +124,50 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
   );
 }
 
+/** Schnelllinks zu den Schulbüchern des Fachs */
+function FachBuecher({ fach, fachName }: { fach: string; fachName: string }) {
+  const [offen, setOffen] = useState(false);
+  const buecher = alleBuecher().filter((b) => b.fach === fach);
+  return (
+    <div class="fach-buecher">
+      {buecher.map((b) => <DateiLink key={b.url} titel={b.titel} url={b.url} name={b.datei} />)}
+      <button type="button" class="knopf klein-knopf leise-knopf" title="Schulbücher auswählen und benennen" onClick={() => setOffen(true)}>
+        {buecher.length ? "✎" : "+ Schulbücher"}
+      </button>
+      {offen && <BuecherEinrichten fach={fach} fachName={fachName} schliessen={() => setOffen(false)} />}
+    </div>
+  );
+}
+
+/** Bücher, die im Block vorkommen, als Links (in den Textfeldern selbst kann man nichts anklicken) */
+function GenannteBuecher({ z }: { z: Zeile | null }) {
+  const texte = new Map(
+    FELDER.flatMap((f) => buchTeile(String(z?.[f] ?? "")))
+      .filter((t) => t.buch)
+      .map((t) => [t.text, t.buch!]),
+  );
+  return <>{[...texte].map(([text, b]) => <DateiLink key={text} titel={text} url={b.url} name={b.datei} />)}</>;
+}
+
 function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil: string; z: Zeile | null; stunden: Zeile[] }) {
   const w = (f: string) => zumBearbeiten(String(z?.[f] ?? ""));
   const set = (f: string) => (t: string) => void feldSpeichern(sw, fach, teil, f, t).catch(() => undefined);
+  // „+ Buch“ schreibt ins zuletzt benutzte Feld dieses Blocks
+  const zuletzt = useRef<string | null>(null);
+  const [einf, setEinf] = useState<{ feld: string; text: string; n: number; fertig?: boolean } | null>(null);
+  const felder = (f: string) => ({ wert: w(f), onSet: set(f), onFokus: () => (zuletzt.current = f), einfuegen: einf?.feld === f ? einf : null });
+  const buch = (standard: string) => (
+    <>
+      <BuchWahl fach={fach} onWahl={(text) => setEinf({ feld: zuletzt.current ?? standard, text, n: (einf?.n ?? 0) + 1 })} />
+      <GenannteBuecher z={z} />
+    </>
+  );
   if (teil === "HÜ") {
     return (
       <div class="wp-block wp-hue">
         <span class="wp-titel">Hausübung</span>
-        <Feld wert={w("Einfuehrung")} platz="Hausübung dieser Woche" onSet={set("Einfuehrung")} />
+        <Feld {...felder("Einfuehrung")} platz="Hausübung dieser Woche" />
+        <div class="wp-material zeile eng">{buch("Einfuehrung")}</div>
       </div>
     );
   }
@@ -144,19 +182,19 @@ function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil:
       ) : (
         <div class="wp-kopf">
           <span class="wp-titel">{TEIL_NAME[teil]}:</span>
-          <Feld wert={w("Thema")} platz="Thema" fett onSet={set("Thema")} />
+          <Feld {...felder("Thema")} platz="Thema" fett />
         </div>
       )}
       {teil !== "Zusatz" && z?.Thema && <Eingeteilt id={String(z.ID)} stunden={stunden} />}
-      {teil !== "Zusatz" && <Feld wert={w("Einfuehrung")} platz="Einführung (Material, gemeinsame Aufgaben …)" onSet={set("Einfuehrung")} />}
+      {teil !== "Zusatz" && <Feld {...felder("Einfuehrung")} platz="Einführung (Material, gemeinsame Aufgaben …)" />}
       <ol class="wp-aufgaben">
         {AUFGABEN.slice(0, zeigen).map((a, i) => (
           <li key={a}>
-            <Feld wert={w(a)} platz={`Aufgabe ${i + 1}`} onSet={set(a)} />
+            <Feld {...felder(a)} platz={`Aufgabe ${i + 1}`} />
           </li>
         ))}
       </ol>
-      <Feld wert={w("Notizen")} platz="Notizen (Material, Kopien, Ideen …)" onSet={set("Notizen")} />
+      <Feld {...felder("Notizen")} platz="Notizen (Material, Kopien, Ideen …)" />
       <div class="wp-material zeile eng">
         <span class="leise klein">Material:</span>
         <Verknuepfungen
@@ -168,6 +206,7 @@ function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil:
             return String(n.ID);
           }}
         />
+        {buch(letzte < 5 ? AUFGABEN[letzte] : "Notizen")}
       </div>
     </div>
   );
@@ -190,15 +229,38 @@ export function stundenMitThema(stunden: Zeile[], id: string): Zeile[] {
     .sort((a, b) => String(a.Datum).localeCompare(String(b.Datum)) || String(a.Stunde).localeCompare(String(b.Stunde), "de", { numeric: true }));
 }
 
-function Feld(p: { wert: string; platz: string; fett?: boolean; onSet: (t: string) => void; live?: boolean }) {
+function Feld(p: {
+  wert: string;
+  platz: string;
+  fett?: boolean;
+  onSet: (t: string) => void;
+  live?: boolean;
+  onFokus?: () => void;
+  /** Text von außen anhängen (n zählt hoch), danach steht der Cursor dahinter */
+  einfuegen?: { text: string; n: number; fertig?: boolean } | null;
+}) {
   const [t, setT] = useState(p.wert);
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => setT(p.wert), [p.wert]);
+  const basis = useRef(p.wert);
+  useEffect(() => {
+    // wird gerade weitergetippt, während ein älterer Stand gespeichert wird: Eingabe behalten
+    if (document.activeElement !== ref.current || t === basis.current) setT(p.wert);
+    basis.current = p.wert;
+  }, [p.wert]);
+  useEffect(() => {
+    if (!p.einfuegen || p.einfuegen.fertig) return;
+    p.einfuegen.fertig = true; // nicht nochmal, wenn das Feld später neu erscheint
+    setT((alt) => anhaengen(alt, p.einfuegen!.text));
+    const f = ref.current;
+    f?.focus();
+    requestAnimationFrame(() => f?.setSelectionRange(f.value.length, f.value.length));
+  }, [p.einfuegen?.n]);
   useAutoHoehe(ref, t);
   return (
     <textarea
       ref={ref}
       rows={1}
+      onFocus={p.onFokus}
       class={"wp-feld" + (p.fett ? " fett" : "")}
       value={t}
       placeholder={p.platz}

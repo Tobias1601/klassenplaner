@@ -48,7 +48,9 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   schule: [f("skw", "Schul-_Kalenderwochen", true)],
   ...wochenOrdner(),
   alt: [f("alt1", "ALT_1_Übersicht.xlsx"), f("alt2", "ALT_2_Lernbegleitung.xlsx")],
-  u: [f("u1", "Englisch Story Time.pptx"), f("u2", "Sport Bodenübungen.pdf")],
+  bd: ["FF4_Begleitheft.pdf", "FF_4_Lernwörterheft.pdf", "FF_4_Lernwörterheft(1).docx", "_FFblau_4_Lesen.pdf", "_FFblau_4_Lesen_ocr.pdf", "_FFgrün_4_Richtig schreiben_ocr.pdf", "_FForange_4_Texre verfassen_ocr.pdf", "_FFpink_4_Sprache Untersuchen_ocr.pdf"].map((n, i) => f(`bd${i}`, n)),
+  bm: ["Alles Klar 4 Aufgabenheft.pdf", "Alles Klar 4 Teil A.pdf", "Alles Klar 4 Teil A_ocr.pdf", "Alles Klar 4 Teil B_ocr.pdf"].map((n, i) => f(`bm${i}`, n)),
+  u: [f("bd", "Bücher Deutsch", true), f("bm", "Bücher Mathe", true), f("u1", "Englisch Story Time.pptx"), f("u2", "Sport Bodenübungen.pdf")],
   geteilt: [f("t1", "Terminplan Schule 2026-27.xlsx"), f("t2", "Konferenzprotokoll.docx")],
 };
 

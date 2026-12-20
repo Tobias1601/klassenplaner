@@ -76,6 +76,12 @@ Fehlermeldung „in Excel geöffnet“ → bitten, die Datei in Excel zu schlie�
 **Pfad** für Verknüpfungen: relativ zum Datenordner, Trenner `/`, ohne führenden Ordner, Namen genau wie im OneDrive,
 z. B. `Schul-_Kalenderwochen/Periode 2/SW 14 _ KW 51/SW14_Mathematik.pptx`. Vorher mit `ls`/`find` prüfen, dass die Datei existiert.
 
+**Schulbücher:** In jedem Textfeld (`Aufgabe1`…`Aufgabe5`, `Einfuehrung`, `Notizen`, `Text` einer Stunde) das Buch einfach mit
+seinem Kurztitel und der Seite schreiben, z. B. `AK_A S. 42` oder `FFblau - Lesen S. 12-13`. Die App erkennt den Kurztitel
+und macht daraus einen Link zum Buch – keine Verknüpfung und keinen Link dafür anlegen. Die gültigen Kurztitel vorher lesen:
+`python3 scripts/p4d.py --ordner "$P4D_ORDNER" lesen Listen --wo Liste=Buch --spalten Wert`
+→ `Wert` = `Fach | Kurztitel | Dateiname | Adresse`. Diese Zeilen nicht ändern. Seitenzahlen nie erfinden; unbekannt → nachfragen oder nur den Kurztitel schreiben.
+
 Nachschlagen: `Faecher` (Kuerzel, Name), `Stundenraster` (Nr, Beginn, Ende, Art), `Stundenplan` (Wochentag 1–5, Stunde, Fach),
 `Wochen` (SW, Montag), `Personen` (Kuerzel, Anzeigename). Alle Spalten: `python3 scripts/p4d.py spalten <Tabelle>`.
 

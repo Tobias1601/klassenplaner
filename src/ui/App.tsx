@@ -22,7 +22,9 @@ import { Import } from "./ansichten/Import";
 import { LinksUmziehen } from "./ansichten/LinksUmziehen";
 import { Aemter } from "./ansichten/Aemter";
 import { Gespraech } from "./ansichten/Gespraech";
+import { Links } from "./ansichten/Links";
 import { pfadLinksAufloesen } from "./pfadLinks";
+import { laden } from "../daten/store";
 import { Werkzeuge } from "./Werkzeuge";
 import { Seite } from "./gemeinsam";
 
@@ -31,6 +33,7 @@ const NAV: [string, string][] = [
   ["woche", "Woche"],
   ["aufgaben", "Aufgaben"],
   ["werkzeuge", "Werkzeuge"],
+  ["schnell", "Links"],
   ["beobachtungen", "Beobachtungen"],
   ["hausuebung", "Hausübung"],
   ["leistungen", "Leistungen"],
@@ -61,6 +64,8 @@ function Ansicht() {
           <Werkzeuge gross />
         </Seite>
       );
+    case "schnell":
+      return <Links />;
     case "gespraech":
       return <Gespraech kuerzel={rest[0] ?? null} />;
     case "woche":
@@ -114,6 +119,7 @@ export function App() {
   // Verknüpfungen, die nur einen Pfad haben (z. B. vom Chat in Excel eingetragen), gleich nach dem Start auflösen
   useEffect(() => {
     if (phase.value !== "bereit") return;
+    void laden("einstellungen", "Listen").catch(() => undefined); // Schulbücher, damit sie in Texten als Links erscheinen
     const t = window.setTimeout(() => void pfadLinksAufloesen().catch(() => undefined), 2500);
     return () => {
       window.clearTimeout(t);

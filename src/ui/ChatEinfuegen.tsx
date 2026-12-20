@@ -7,6 +7,7 @@ import { chatAnleitung, chatLesen, chatPlanen, type Aenderung, type Kontext } fr
 import { neueId, type DateiSchluessel } from "../daten/schema";
 import { aendern, alsEinSchritt, loeschen, neu, ohneFehlerMeldung, schuetzen, useTabelle } from "../daten/store";
 import { melden } from "../zustand";
+import { alleBuecher } from "./Buecher";
 import { pfadLinksAufloesen } from "./pfadLinks";
 
 const DATEI: Record<Aenderung["tabelle"], DateiSchluessel> = {
@@ -35,6 +36,7 @@ export function ChatEinfuegen({ sw }: { sw: number }) {
     faecher: faecher.filter((f) => String(f.Name ?? "").trim() && String(f.Kuerzel ?? "").trim()).map((f) => ({ kuerzel: String(f.Kuerzel), name: String(f.Name) })),
     stundenNr: raster.filter((r) => r.Art !== "Pause").map((r) => String(r.Nr)),
     stundenplan: stundenplan.map((x) => ({ wochentag: Number(x.Wochentag), stunde: String(x.Stunde), fach: String(x.Fach ?? "") })),
+    buecher: alleBuecher(),
     montag: String(wochen.find((x) => Number(x.SW) === w)?.Montag ?? "") || montagDerSW(w),
     wochenplan,
     stunden,
