@@ -32,6 +32,8 @@ export default defineConfig({
   build: {
     target: "es2019",
     sourcemap: false,
+    // buch.html: Schulbuch im eigenen Tab
+    rollupOptions: { input: { main: "index.html", buch: "buch.html" } },
   },
   test: {
     environment: "node",

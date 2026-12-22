@@ -1,21 +1,16 @@
 /**
- * Buchansicht: zeigt ein Schulbuch (PDF aus dem OneDrive) im Planer, gleich auf der richtigen Seite.
- * Marker, Stift und Text liegen über der Seite und bleiben nur im Arbeitsspeicher (bis der Planer neu
- * geladen wird). Die Datei selbst wird nur gelesen.
+ * Buchansicht im eigenen Tab (buch.html): zeigt ein Schulbuch gleich auf der richtigen Seite.
+ * Marker, Stift und Text liegen über der Seite; der Planer merkt sie sich nur im Arbeitsspeicher.
+ * Vergrößert wird nur die Seite, die Leiste bleibt stehen. Die Datei selbst wird nur gelesen.
  */
-import { createPortal, flushSync } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
+import { flushSync } from "preact/compat";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import pdfjsAdresse from "pdfjs-dist/legacy/build/pdf.min.mjs?url";
 import workerAdresse from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { buchTitel, type Buch } from "../daten/buecher";
 import { getroffen, markierung, naechstesWort, woerterAus, type Kasten, type Notiz, type Strich, type Wort } from "../daten/buchNotizen";
-import { odLesen } from "../daten/links";
-import { speicher } from "../zustand";
-import { alleBuecher } from "./Buecher";
 import { BuchTextfeld } from "./BuchTextfeld";
-import { LETZTE_SEITE, offenesBuch } from "./buchOffen";
-import { imOneDriveOeffnen } from "./gemeinsam";
+import type { Notizen } from "./buchKanal";
 
 type Pdfjs = typeof import("pdfjs-dist");
 let pdfjs: Promise<Pdfjs> | null = null;
@@ -32,37 +27,12 @@ const bibliothek = (): Promise<Pdfjs> =>
     },
   ));
 
-/** Geladene Bücher, nur im Arbeitsspeicher; die letzten drei bleiben für schnelles Wechseln. */
-const GELADEN = new Map<string, Promise<PDFDocumentProxy>>();
-function buchLaden(url: string): Promise<PDFDocumentProxy> {
-  const da = GELADEN.get(url);
-  if (da) {
-    GELADEN.delete(url);
-    GELADEN.set(url, da);
-    return da;
-  }
-  const neu = (async () => {
-    const o = odLesen(url);
-    const s = speicher.value;
-    if (!o || !s) throw new Error("Nicht angemeldet.");
-    const [l, inhalt] = await Promise.all([bibliothek(), s.dateiInhalt(o)]);
-    const auftrag: PDFDocumentLoadingTask = l.getDocument({ data: new Uint8Array(await inhalt.arrayBuffer()), useWasm: false });
-    return auftrag.promise;
-  })();
-  GELADEN.set(url, neu);
-  neu.catch(() => GELADEN.delete(url));
-  for (const [k, alt] of GELADEN) {
-    if (GELADEN.size <= 3) break;
-    GELADEN.delete(k);
-    alt.then((d) => d.loadingTask.destroy()).catch(() => undefined);
-  }
-  return neu;
+async function pdfOeffnen(inhalt: Blob): Promise<PDFDocumentProxy> {
+  const [l, daten] = await Promise.all([bibliothek(), inhalt.arrayBuffer()]);
+  return l.getDocument({ data: new Uint8Array(daten), useWasm: false }).promise;
 }
 
 type Werkzeug = "marker" | "stift" | "text" | "radierer";
-type Notizen = Record<number, Notiz[]>;
-/** je Buch: Notizen und frühere Stände für „Rückgängig“ */
-const NOTIZEN = new Map<string, { jetzt: Notizen; frueher: Notizen[] }>();
 
 const HELL: [string, string][] = [["#fde047", "Gelb"], ["#86efac", "Grün"], ["#7dd3fc", "Blau"], ["#f9a8d4", "Rosa"], ["#fdba74", "Orange"]];
 const KRAEFTIG: [string, string][] = [["#111827", "Schwarz"], ["#dc2626", "Rot"], ["#2563eb", "Blau"], ["#15803d", "Grün"], ["#9333ea", "Lila"]];
@@ -90,14 +60,24 @@ function zeichnen(marker: HTMLCanvasElement, stift: HTMLCanvasElement, notizen: 
   }
 }
 
-export function Buchansicht() {
-  const o = offenesBuch.value;
-  return o ? createPortal(<Ansicht key={o.buch.url} buch={o.buch} start={o.seite} />, document.body) : null;
-}
-
-function Ansicht({ buch, start }: { buch: Buch; start: number }) {
+export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start, sprung, notizen, merkeNotizen, merkeSeite, anderer }: {
+  titel: string;
+  /** null = wird noch geladen */
+  inhalt: Blob | null;
+  fehler: string;
+  /** zum Öffnen im OneDrive */
+  adresse: string;
+  start: number;
+  /** ändert sich n, zur Seite springen */
+  sprung: { seite: number | null; n: number };
+  notizen: Notizen;
+  merkeNotizen: (n: Notizen) => void;
+  merkeSeite: (seite: number) => void;
+  anderer: { teil: string; oeffnen: (seite: number) => void } | null;
+}) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
-  const [fehler, setFehler] = useState("");
+  const [pdfFehler, setFehler] = useState("");
+  const fehler = ladeFehler || pdfFehler;
   const [seite, setSeite] = useState(start);
   const [breite, setBreite] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -110,14 +90,21 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
   /** Wörter der gezeigten Seite; null = noch nicht gelesen */
   const [woerter, setWoerter] = useState<Wort[] | null>(null);
   /** gezeichnete Seite mit Maßen (hinkt „seite“ beim Laden kurz nach) */
-  const [bild, setBild] = useState<{ seite: number; b: number; h: number } | null>(null);
+  const [roh, setRoh] = useState<{ seite: number; b: number; h: number } | null>(null);
   const [platz, setPlatz] = useState<[number, number]>([0, 0]);
+  /** Größe auf dem Bildschirm: folgt dem Zoom sofort, scharf gezeichnet wird kurz danach */
+  const passend = (r: { b: number; h: number }) => {
+    const b = (platz[0] - 16) / r.b;
+    return (breite ? b : Math.min(b, (platz[1] - 16) / r.h)) * zoom;
+  };
+  const bild = roh && platz[0] ? { seite: roh.seite, b: Math.floor(roh.b * passend(roh)), h: Math.floor(roh.h * passend(roh)) } : null;
   const [vollbild, setVollbild] = useState(false);
   const [, neuZeichnen] = useState(0);
   const rahmen = useRef<HTMLDivElement>(null);
   const buehne = useRef<HTMLDivElement>(null);
   const blatt = useRef<HTMLCanvasElement>(null);
   const folie = useRef<HTMLCanvasElement>(null);
+  const seitenFeld = useRef<HTMLDivElement>(null);
   const markerFolie = useRef<HTMLCanvasElement>(null);
   /** was gerade gezogen wird */
   const zug = useRef<{ strich?: Strich; von?: number; kaesten?: Kasten[]; radiert?: boolean } | null>(null);
@@ -128,12 +115,9 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
 
   const anzahl = doc?.numPages ?? 0;
   const gehe = (n: number) => setSeite((alt) => (Number.isFinite(n) ? Math.max(1, anzahl ? Math.min(anzahl, n) : n) : alt));
-  const schliessen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    offenesBuch.value = null;
-  };
-  if (!NOTIZEN.has(buch.url)) NOTIZEN.set(buch.url, { jetzt: {}, frueher: [] });
-  const heft = NOTIZEN.get(buch.url)!;
+  const schliessen = () => window.close();
+  const heftRef = useRef<{ jetzt: Notizen; frueher: Notizen[] } | null>(null);
+  const heft = (heftRef.current ??= { jetzt: notizen, frueher: [] });
   const blattNr = bild?.seite ?? 0;
   const hier = heft.jetzt[blattNr] ?? [];
   const merken = () => {
@@ -167,19 +151,30 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
     zeichnen(markerFolie.current, folie.current, [...(heft.jetzt[blattNr] ?? []), ...live]);
   };
   useEffect(malen);
+  useEffect(() => merkeNotizen(heft.jetzt), [heft.jetzt]);
 
   useEffect(() => {
+    if (!inhalt) return;
     let aus = false;
-    buchLaden(buch.url).then(
+    let offen: PDFDocumentProxy | null = null;
+    pdfOeffnen(inhalt).then(
       (d) => {
-        if (aus) return;
+        offen = d;
+        if (aus) return void d.loadingTask.destroy();
         setSeite((n) => Math.min(d.numPages, Math.max(1, n)));
         setDoc(d);
       },
       (e: unknown) => !aus && setFehler(e instanceof Error ? e.message : String(e)),
     );
-    return () => void (aus = true);
-  }, []);
+    return () => {
+      aus = true;
+      void offen?.loadingTask.destroy();
+    };
+  }, [inhalt]);
+  // Klick auf einen Buchlink im Planer, während das Buch schon offen ist
+  useEffect(() => {
+    if (sprung.n && sprung.seite) gehe(sprung.seite);
+  }, [sprung.n]);
 
   useEffect(() => {
     const b = buehne.current!;
@@ -197,7 +192,7 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
   }, []);
 
   useEffect(() => {
-    if (doc) LETZTE_SEITE.set(buch.url, seite);
+    if (doc) merkeSeite(seite);
     waehlen(null);
     buehne.current?.scrollTo(0, 0);
   }, [seite, doc]);
@@ -206,15 +201,14 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
     if (!doc || !platz[0]) return;
     let aus = false;
     let auftrag: { cancel: () => void; promise: Promise<void> } | null = null;
-    void (async () => {
+    const zeichne = async () => {
       try {
         const p = await doc.getPage(seite);
         if (aus) return;
-        const roh = p.getViewport({ scale: 1 });
-        const b = (platz[0] - 16) / roh.width;
-        const css = (breite ? b : Math.min(b, (platz[1] - 16) / roh.height)) * zoom;
+        const v = p.getViewport({ scale: 1 });
+        const css = passend({ b: v.width, h: v.height });
         // scharf auf dem Beamer, aber nicht größer, als iPads vertragen (16 Mio. Pixel)
-        const scharf = Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (roh.width * css * roh.height * css)));
+        const scharf = Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (v.width * css * v.height * css)));
         const ansicht = p.getViewport({ scale: css * scharf });
         // erst im Hintergrund zeichnen, dann tauschen: kein weißes Flackern beim Blättern
         const neu = document.createElement("canvas");
@@ -227,18 +221,19 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
         for (const x of [c, f, m]) {
           x.width = neu.width;
           x.height = neu.height;
-          x.style.width = `${Math.floor(roh.width * css)}px`;
-          x.style.height = `${Math.floor(roh.height * css)}px`;
         }
         c.getContext("2d")!.drawImage(neu, 0, 0);
         neu.width = neu.height = 0;
-        setBild({ seite, b: Math.floor(roh.width * css), h: Math.floor(roh.height * css) });
+        setRoh({ seite, b: v.width, h: v.height });
       } catch (e) {
         if (!aus) setFehler(e instanceof Error ? e.message : String(e));
       }
-    })();
+    };
+    // beim Zoomen erst zeichnen, wenn die Finger kurz ruhen
+    const uhr = window.setTimeout(() => void zeichne(), roh?.seite === seite ? 120 : 0);
     return () => {
       aus = true;
+      window.clearTimeout(uhr);
       auftrag?.cancel();
     };
   }, [doc, seite, breite, zoom, platz[0], platz[1]]);
@@ -266,12 +261,102 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
     return () => void (aus = true);
   }, [doc, bild?.seite, textModus]);
 
-  const zoomen = (f: number) => setZoom((z) => Math.min(4, Math.max(0.5, Math.round(z * f * 100) / 100)));
+  /** Punkt der Seite (Anteil), der beim Zoomen unter Finger oder Maus stehen bleibt */
+  const anker = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null);
+  const ankern = (x: number, y: number) => {
+    const q = seitenFeld.current!.getBoundingClientRect();
+    return { fx: (x - q.left) / (q.width || 1), fy: (y - q.top) / (q.height || 1), x, y };
+  };
+  const ZOOM = (z: number) => Math.min(6, Math.max(0.5, z));
+  const zoomen = (f: number, x?: number, y?: number) => {
+    const q = buehne.current!.getBoundingClientRect();
+    anker.current = ankern(x ?? q.left + q.width / 2, y ?? q.top + q.height / 2);
+    setZoom((z) => ZOOM(z * f));
+  };
+  useLayoutEffect(() => {
+    const [a, b, q] = [anker.current, buehne.current, seitenFeld.current?.getBoundingClientRect()];
+    anker.current = null;
+    if (!a || !b || !q) return;
+    b.scrollLeft += q.left + a.fx * q.width - a.x;
+    b.scrollTop += q.top + a.fy * q.height - a.y;
+  }, [bild?.b, bild?.h]);
+
+  // Zoomen mit Trackpad, Mausrad + Strg/Cmd oder zwei Fingern: nur die Seite, nicht der ganze Tab
+  const zoomJetzt = useRef(zoom);
+  zoomJetzt.current = zoom;
+  useEffect(() => {
+    const el = rahmen.current!;
+    const rad = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const d = e.deltaMode ? e.deltaY * 16 : e.deltaY;
+      zoomen(Math.exp(-Math.max(-60, Math.min(60, d)) * 0.01), e.clientX, e.clientY);
+    };
+    // Safari am Mac meldet das Trackpad als „gesture“
+    let start = 1;
+    const geste = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale: number; clientX: number; clientY: number };
+      if (e.type === "gesturestart") start = zoomJetzt.current;
+      else if (e.type === "gesturechange" && !finger) zoomen((start * g.scale) / zoomJetzt.current, g.clientX, g.clientY);
+    };
+    let finger: { weite: number; zoom: number; fx: number; fy: number } | null = null;
+    const lage = (t: TouchList) => ({
+      weite: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1,
+      x: (t[0].clientX + t[1].clientX) / 2,
+      y: (t[0].clientY + t[1].clientY) / 2,
+    });
+    const ab2 = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return void (finger = null);
+      const l = lage(e.touches);
+      const a = ankern(l.x, l.y);
+      finger = { weite: l.weite, zoom: zoomJetzt.current, fx: a.fx, fy: a.fy };
+      // angefangenen Strich des ersten Fingers verwerfen
+      zug.current = null;
+      aktiv.current = null;
+      neuerText.current = null;
+      wisch.current = null;
+      neuZeichnen((n) => n + 1);
+    };
+    const zieht2 = (e: TouchEvent) => {
+      if (!finger || e.touches.length !== 2) return;
+      e.preventDefault();
+      const l = lage(e.touches);
+      const z = ZOOM(finger.zoom * (l.weite / finger.weite));
+      const a = { fx: finger.fx, fy: finger.fy, x: l.x, y: l.y };
+      if (z === zoomJetzt.current) {
+        const [b, q] = [buehne.current!, seitenFeld.current!.getBoundingClientRect()];
+        b.scrollLeft += q.left + a.fx * q.width - a.x;
+        b.scrollTop += q.top + a.fy * q.height - a.y;
+      } else {
+        anker.current = a;
+        setZoom(z);
+      }
+    };
+    const auf2 = (e: TouchEvent) => void (e.touches.length < 2 && (finger = null));
+    el.addEventListener("wheel", rad, { passive: false });
+    for (const t of ["gesturestart", "gesturechange", "gestureend"]) el.addEventListener(t, geste, { passive: false });
+    el.addEventListener("touchstart", ab2, { passive: true });
+    el.addEventListener("touchmove", zieht2, { passive: false });
+    el.addEventListener("touchend", auf2);
+    el.addEventListener("touchcancel", auf2);
+    return () => {
+      el.removeEventListener("wheel", rad);
+      for (const t of ["gesturestart", "gesturechange", "gestureend"]) el.removeEventListener(t, geste);
+      el.removeEventListener("touchstart", ab2);
+      el.removeEventListener("touchmove", zieht2);
+      el.removeEventListener("touchend", auf2);
+      el.removeEventListener("touchcancel", auf2);
+    };
+  }, []);
 
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
-      // nichts an die Ansicht dahinter weitergeben (Blättern, Rückgängig …)
-      e.stopPropagation();
+      // Cmd/Strg und + − 0 zoomen die Seite, nicht den Tab
+      if ((e.metaKey || e.ctrlKey) && ["+", "=", "-", "0"].includes(e.key)) {
+        e.preventDefault();
+        return e.key === "0" ? setZoom(1) : zoomen(e.key === "-" ? 0.8 : 1.25);
+      }
       const ziel = (e.target as HTMLElement).tagName;
       if (ziel === "TEXTAREA") {
         if (e.key === "Escape") waehlen(null);
@@ -284,8 +369,8 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
       if (ziel === "INPUT" && e.key !== "Escape") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tun: Record<string, () => void> = {
-        // Esc geht Schritt für Schritt zurück: Auswahl, Werkzeug, Buch
-        Escape: () => (gewaehlt !== null ? waehlen(null) : werkzeug ? setWerkzeug(null) : schliessen()),
+        // Esc geht Schritt für Schritt zurück: Auswahl, Werkzeug
+        Escape: () => (gewaehlt !== null ? waehlen(null) : setWerkzeug(null)),
         ...(gewaehlt !== null ? { Delete: () => textWeg(gewaehlt), Backspace: () => textWeg(gewaehlt) } : {}),
         ArrowRight: () => gehe(seite + 1),
         PageDown: () => gehe(seite + 1),
@@ -387,10 +472,6 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
     if (farbArt) setFarben({ ...farben, [farbArt]: f });
     if (dieser) textAendern({ ...dieser, farbe: f });
   };
-  // „AK S. 12“ meint Teil A; im zweiten Halbjahr ist man so mit einem Klick in Teil B
-  const wechsel = { AK_A: "AK_B", AK_B: "AK_A" }[buchTitel(buch.datei)];
-  const zweiter = wechsel && alleBuecher().find((b) => buchTitel(b.datei) === wechsel);
-  const andererTeil = zweiter ? { buch: zweiter, teil: wechsel === "AK_B" ? "→ Teil B" : "→ Teil A" } : null;
   // die zweite Leiste bleibt nach dem ersten Werkzeug stehen, sonst springt die Seite bei jedem Wechsel
   if (werkzeug || dieser) optionen.current = true;
   const Knopf = (p: { text: string; titel: string; an?: boolean; aus?: boolean; tun: () => void }) => (
@@ -398,12 +479,10 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
   );
 
   return (
-    <div class="buch-ansicht nicht-drucken" ref={rahmen} tabIndex={-1} role="dialog" aria-modal="true" aria-label={buch.titel}>
+    <div class="buch-ansicht nicht-drucken" ref={rahmen} tabIndex={-1} aria-label={titel}>
       <div class="buch-leiste">
-        <strong class="buch-titel">{buch.titel}</strong>
-        {andererTeil && (
-          <Knopf text={andererTeil.teil} titel={`Seite ${seite} in ${andererTeil.teil} zeigen`} tun={() => (offenesBuch.value = { buch: andererTeil.buch, seite })} />
-        )}
+        <strong class="buch-titel">{titel}</strong>
+        {anderer && <Knopf text={anderer.teil} titel={`Seite ${seite} im anderen Teil zeigen`} tun={() => anderer.oeffnen(seite)} />}
         <span class="buch-knoepfe">
           <Knopf text="←" titel="Seite zurück" aus={seite <= 1} tun={() => gehe(seite - 1)} />
           <form class="zeile eng" onSubmit={(e) => { e.preventDefault(); const i = e.currentTarget.querySelector("input")!; gehe(parseInt(i.value, 10)); i.blur(); }}>
@@ -414,6 +493,7 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
         </span>
         <span class="buch-knoepfe">
           <Knopf text="−" titel="Kleiner" tun={() => zoomen(0.8)} />
+          <Knopf text={`${Math.round(zoom * 100)} %`} titel="Zoom zurücksetzen" tun={() => setZoom(1)} />
           <Knopf text="+" titel="Größer" tun={() => zoomen(1.25)} />
           <Knopf text={breite ? "Ganze Seite" : "Ganze Breite"} titel={breite ? "Ganze Seite zeigen" : "Auf volle Breite vergrößern"} tun={() => { setBreite(!breite); setZoom(1); }} />
         </span>
@@ -425,11 +505,11 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
           <Knopf text="↶" titel="Rückgängig" aus={!heft.frueher.length} tun={zurueck} />
         </span>
         <span class="buch-knoepfe rechts">
-          <button type="button" class="link klein" title="Im OneDrive öffnen" onClick={() => imOneDriveOeffnen(buch.url)}>OneDrive</button>
+          {adresse && <a class="klein" href={adresse} target="_blank" rel="noopener noreferrer" title="Im OneDrive öffnen">OneDrive</a>}
           {document.fullscreenEnabled && (
             <Knopf text={vollbild ? "Vollbild aus" : "Vollbild"} titel="Vollbild ein- oder ausschalten" tun={() => void (vollbild ? document.exitFullscreen() : rahmen.current!.requestFullscreen()).catch(() => undefined)} />
           )}
-          <Knopf text="✕" titel="Buch schließen" tun={schliessen} />
+          <Knopf text="✕" titel="Tab schließen" tun={schliessen} />
         </span>
       </div>
       {optionen.current && (
@@ -487,11 +567,11 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
         }}
       >
         {fehler ? (
-          <p class="buch-hinweis">Das Buch ließ sich nicht laden: {fehler} <button type="button" class="link" onClick={() => imOneDriveOeffnen(buch.url)}>Im OneDrive öffnen</button></p>
+          <p class="buch-hinweis">Das Buch ließ sich nicht laden: {fehler} {adresse && <a href={adresse} target="_blank" rel="noopener noreferrer">Im OneDrive öffnen</a>}</p>
         ) : !doc ? (
           <p class="buch-hinweis">Das Buch wird geladen … Beim ersten Mal kann das etwas dauern.</p>
         ) : null}
-        <div class="buch-blatt" hidden={!doc || !!fehler}>
+        <div class="buch-blatt" ref={seitenFeld} hidden={!bild || !!fehler} style={bild ? { width: `${bild.b}px`, height: `${bild.h}px` } : undefined}>
           <canvas ref={blatt} />
           <canvas ref={markerFolie} class="buch-folie marker" />
           <canvas ref={folie} class={"buch-folie" + (werkzeug || gewaehlt !== null ? " malt" : "") + (textModus ? " textwahl" : werkzeug === "text" ? " schreiben" : werkzeug ? "" : " nur")} onPointerDown={ab} onPointerMove={weiter} onPointerUp={auf} onPointerCancel={auf} onClick={textSetzen} />

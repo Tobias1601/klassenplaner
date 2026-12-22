@@ -57,6 +57,16 @@ export interface Speicher {
   dateiHochladenIn(ordner: { driveId: string; id: string }, datei: File, name: string, fortschritt?: (anteil: number) => void): Promise<DateiEintrag>;
   /** Legt einen Unterordner an; gibt es ihn schon, wird der vorhandene geliefert. */
   ordnerAnlegenIn(ordner: { driveId: string; id: string }, name: string): Promise<DateiEintrag>;
+  /**
+   * Elemente, die nie umbenannt, verschoben oder gelöscht werden: Dateien der App, der Datenordner und alle Ordner darüber.
+   */
+  geschuetzt(): Promise<Set<string>>;
+  /** Neuer Name (mit Endung, vorher schützen). Gibt es ihn schon, kommt ein Fehler – nichts wird überschrieben. */
+  umbenennen(datei: { driveId: string; id: string }, name: string): Promise<void>;
+  /** In einen anderen Ordner desselben OneDrive verschieben. Gleicher Name dort → Fehler, nichts wird überschrieben. */
+  verschieben(datei: { driveId: string; id: string }, ziel: { driveId: string; id: string }): Promise<void>;
+  /** In den Papierkorb des OneDrive legen (dort wiederherstellbar), nie endgültig. */
+  inPapierkorb(datei: { driveId: string; id: string }): Promise<void>;
   /** Lädt den Inhalt einer Datei (z. B. ein HTML-Werkzeug). */
   dateiInhalt(datei: { driveId: string; id: string }): Promise<Blob>;
   /** Aktuelle Adresse einer Datei (driveId leer = eigenes OneDrive); null, wenn es sie nicht mehr gibt. */

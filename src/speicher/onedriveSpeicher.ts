@@ -411,6 +411,49 @@ export class OneDriveSpeicher implements Speicher {
     return e;
   }
 
+  private schutz: Promise<Set<string>> | null = null;
+
+  geschuetzt(): Promise<Set<string>> {
+    this.schutz ??= (async () => {
+      const d = await this.sicher();
+      const ids = new Set([d.wurzel.itemId]);
+      const start = [
+        await this.g.json<DriveItem>(d.adresse("")),
+        ...(await Promise.all(dateiPfade().map((p) => this.appDatei(d, this.rel(p))))).filter((x): x is DriveItem => !!x),
+      ];
+      for (const e of start) {
+        for (let x: DriveItem | null = e; x; x = await this.darueber(x)) {
+          if (x !== e && ids.has(x.id) && x.id !== d.wurzel.itemId) break;
+          ids.add(x.id);
+        }
+      }
+      return ids;
+    })();
+    this.schutz.catch(() => (this.schutz = null));
+    return this.schutz;
+  }
+
+  /** Lässt sich nicht feststellen, was geschützt ist, wird nichts geändert. */
+  private async darfAendern(o: { id: string }): Promise<void> {
+    if ((await this.geschuetzt()).has(o.id)) throw new Error("Das braucht der Planer selbst – es bleibt, wie es ist.");
+  }
+
+  async umbenennen(o: { driveId: string; id: string }, name: string): Promise<void> {
+    await this.darfAendern(o);
+    await this.g.json(`/drives/${o.driveId}/items/${o.id}`, { method: "PATCH", json: { name } });
+  }
+
+  async verschieben(o: { driveId: string; id: string }, ziel: { driveId: string; id: string }): Promise<void> {
+    if (o.driveId !== ziel.driveId) throw new Error("Verschieben geht nur innerhalb desselben OneDrive.");
+    await this.darfAendern(o);
+    await this.g.json(`/drives/${o.driveId}/items/${o.id}`, { method: "PATCH", json: { parentReference: { id: ziel.id } } });
+  }
+
+  async inPapierkorb(o: { driveId: string; id: string }): Promise<void> {
+    await this.darfAendern(o);
+    await this.g.json(`/drives/${o.driveId}/items/${o.id}`, { method: "DELETE" });
+  }
+
   async dateiInhalt(o: { driveId: string; id: string }): Promise<Blob> {
     const res = await this.g.anfrage(`/drives/${o.driveId}/items/${o.id}/content`);
     return res.blob();

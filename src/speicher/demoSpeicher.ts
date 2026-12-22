@@ -376,6 +376,39 @@ export class DemoSpeicher implements Speicher {
     return e;
   }
 
+  async geschuetzt(): Promise<Set<string>> {
+    return new Set(["aes", "klasse", "p4d", "jahr", "nl", "pl", "lb"]);
+  }
+
+  private demoOrt(id: string): { liste: DateiEintrag[]; i: number } {
+    for (const liste of Object.values(DEMO_ORDNER)) {
+      const i = liste.findIndex((e) => e.id === id);
+      if (i >= 0) return { liste, i };
+    }
+    throw new Error("Datei oder Ordner wurde nicht gefunden.");
+  }
+
+  async umbenennen(o: { driveId: string; id: string }, name: string): Promise<void> {
+    await new Promise((r) => setTimeout(r, 150));
+    const { liste, i } = this.demoOrt(o.id);
+    if (liste.some((e) => e.id !== o.id && e.name.toLowerCase() === name.toLowerCase())) throw new Error("Das gibt es dort schon (Namenskonflikt).");
+    liste[i] = { ...liste[i], name };
+  }
+
+  async verschieben(o: { driveId: string; id: string }, ziel: { driveId: string; id: string }): Promise<void> {
+    await new Promise((r) => setTimeout(r, 150));
+    const { liste, i } = this.demoOrt(o.id);
+    const nach = (DEMO_ORDNER[ziel.id] ??= []);
+    if (nach.some((e) => e.name.toLowerCase() === liste[i].name.toLowerCase())) throw new Error("Das gibt es dort schon (Namenskonflikt).");
+    nach.push(...liste.splice(i, 1));
+  }
+
+  async inPapierkorb(o: { driveId: string; id: string }): Promise<void> {
+    await new Promise((r) => setTimeout(r, 150));
+    const { liste, i } = this.demoOrt(o.id);
+    liste.splice(i, 1);
+  }
+
   async dateiAdresse(o: { driveId: string; id: string }): Promise<string | null> {
     await new Promise((r) => setTimeout(r, 120));
     if (o.id.startsWith("demo-pfad-")) return `https://beispiel.sharepoint.com/demo/${o.id}`;
