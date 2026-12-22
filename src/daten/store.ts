@@ -139,9 +139,9 @@ export function zumBearbeiten(text: string): string {
 
 /**
  * Freitext vor dem Speichern: Namen → Kürzel.
- * Mehrdeutige Namen werden gemeldet (bleiben aber stehen).
+ * Mehrdeutige Namen werden gemeldet (bleiben aber stehen); still = nur zum Anzeigen, ohne Meldung.
  */
-export function schuetzen(text: string): string {
+export function schuetzen(text: string, still = false): string {
   const l = namensliste.value;
   if (!l || !text) return text;
   const mehrdeutig: string[] = [];
@@ -150,7 +150,7 @@ export function schuetzen(text: string): string {
     for (const m of r.mehrdeutig) if (!mehrdeutig.includes(m)) mehrdeutig.push(m);
     return r.text;
   });
-  if (mehrdeutig.length) {
+  if (mehrdeutig.length && !still) {
     melden("info", `„${mehrdeutig.join("“, „")}“ gibt es mehrmals – bitte Kurznamen mit Initiale verwenden.`, 7000);
   }
   return neuText;

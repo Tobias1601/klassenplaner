@@ -7,7 +7,7 @@ import { beamer, melden, speicher } from "../zustand";
 import { Symbol } from "./symbole";
 
 /** Namen je nach Einstellung als Name oder Kürzel zeigen */
-const anzeige = (n: string) => zumBearbeiten(schuetzen(n));
+const anzeige = (n: string) => zumBearbeiten(schuetzen(n, true));
 
 export function OrdnerKarte() {
   const [pfad, setPfad] = useState<DateiEintrag[]>([]);

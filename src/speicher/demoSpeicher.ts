@@ -79,7 +79,7 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   aes: [f("alteklasse", "P3D Demo", true), f("klasse", "P4D Demo", true)],
   klasse: [f("p4d", "1_ongoing", true), f("kd", "2_Deutsch", true), f("km", "2_Mathematik", true)],
   km: [f("bm", "2_Alles Klar 4", true)],
-  kd: [f("bd", "2_Flex und Flora 4", true), f("kdl", "Lernwörtersätze", true)],
+  kd: [f("kdm", "Mila Lesetext.pdf"), f("bd", "2_Flex und Flora 4", true), f("kdl", "Lernwörtersätze", true)],
   kdl: [f("lwd", "Lernwörtersätze.docx")],
   mat: [f("pm", "Periodenplan Mathematik Demo.docx"), f("pd", "Periodenplan Deutsch Demo.docx"), f("pmpdf", "Periodenplan Mathematik Demo.pdf"), f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
   meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true), f("rp", "Raumplan Demo.xlsx")],
@@ -225,7 +225,7 @@ export class DemoSpeicher implements Speicher {
       { Kuerzel: "Soziales Lernen", Name: "Soziales Lernen", Farbe: null, Reihenfolge: 98 },
     );
     // Vorname, den es in der Demo-Klasse zweimal gibt → muss man selbst eindeutig machen
-    if (st[4]) st[4] = { ...st[4], Text: `${st[4].Text ?? ""}\nMila bringt die Bücher zurück.`.trim() };
+    if (st[4]) st[4] = { ...st[4], Text: `${st[4].Text ?? ""}\nAK S. 42 Nr. 3, Aufgabenheft S. 18, FF grün S. 7\nMila bringt die Bücher zurück.`.trim() };
     // … und eine Beobachtung, bei der das Kind der Zeile zeigt, wer gemeint ist
     this.daten.get("lernbegleitung/Beobachtungen")?.push(
       mitMeta({ ID: "b-mila", Datum: "2026-11-20", Kinder: "K21", Beobachtung: "Mila erklärt die Aufgabe ruhig.", Bereiche: null, Zeugnis: null, Einschaetzung: null, NextStep: null }, "Import"),
@@ -233,10 +233,6 @@ export class DemoSpeicher implements Speicher {
     this.daten.get("verknuepfungen/Verknuepfungen")!.push(
       mitMeta({ ID: "vk-sp1", ZielTyp: "Kind", ZielID: "K01", DriveItemId: "gke0p", Name: `Bewertungsbogen_${a.Vorname}.pdf`, Pfad: null, MimeTyp: "application/pdf", Titel: "Bewertungsbogen", Url: sp(`Google Drive Kopie/Deutsch/Kompetenzcheck Deutsch 1/Ergebnisse/Bewertungsbogen_${a.Vorname}.pdf`) }, "Import"),
       mitMeta({ ID: "vk-sp2", ZielTyp: "Kind", ZielID: "K02", DriveItemId: null, Name: "Weg.pdf", Pfad: null, MimeTyp: null, Titel: "Gibt es nicht mehr", Url: sp("Alt/Weg.pdf") }, "Import"),
-    );
-    this.daten.get("einstellungen/Listen")!.push(
-      { Liste: "Buch", Wert: "D | FFblau - Lesen | _FFblau_4_Lesen_ocr.pdf | od:demo/bd4", Reihenfolge: 1 },
-      { Liste: "Buch", Wert: "M | AK_A | Alles Klar 4 Teil A_ocr.pdf | od:demo/bm2", Reihenfolge: 2 },
     );
     this.daten.get("einstellungen/Listen")!.push({ Liste: "LinkUmzug", Wert: `1DeMoGoOgLeIdxxxxxxxx\t${sp("Google Drive Kopie/Deutsch/Lesepass.pdf")}`, Reihenfolge: 0 });
   }

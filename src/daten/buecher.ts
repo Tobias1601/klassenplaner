@@ -62,7 +62,22 @@ export type BuchTeil = { text: string; buch?: Buch };
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Trenner im Titel („ - “, „_“, Leerzeichen) dürfen im Text anders geschrieben sein */
 const muster = (titel: string) => titel.split(/[\s_\-–]+/).filter(Boolean).map(esc).join("[ \\t_\\-–]+");
-const SEITE = "(?:,?[ \\t]*(?:S\\.|S(?=[ \\t]*\\d)|Seiten?)(?:[ \\t]*\\d+(?:[ \\t]*(?:[-–+/]|,|und|u\\.)[ \\t]*\\d+)*(?:[ \\t]*ff?\\b\\.?)?)?)?";
+const SEITE = "(?:[,:]?[ \\t]*(?:S\\.|S(?=[ \\t]*\\d)|Seiten?)(?:[ \\t]*\\d+(?:[ \\t]*(?:[-–+/]|,|und|u\\.)[ \\t]*\\d+)*(?:[ \\t]*ff?\\b\\.?)?)?)?";
+
+/** So steht das Buch oft in der Planung, z. B. „AK S. 69“, „AH S. 19“, „F&F grün S. 24“ – gilt nur mit Seitenzahl dahinter */
+const TR = "[ \\t_\\-–]*";
+const FLEX = `(?:FF|F[ \\t]?&[ \\t]?F|Flex${TR}(?:und|&)${TR}Flora)`;
+function kurzformen(b: Buch): string[] {
+  const t = buchTitel(b.datei);
+  const ak = `(?:AK|Alles${TR}Klar)(?:${TR}4)?`;
+  if (t === "AK_A") return [`${ak}${TR}(?:Teil${TR})?A`, ak];
+  if (t === "AK_B") return [`${ak}${TR}(?:Teil${TR})?B`];
+  if (t === "AK_Heft") return [`(?:${ak}${TR})?Aufgabenheft`, "AH"];
+  const ff = /^FF(\p{L}*) - (.+)$/u.exec(t);
+  if (!ff) return [];
+  const titel = ff[2].split(/\s+/).map(esc).join(TR);
+  return [...(ff[1] ? [`${FLEX}${TR}${esc(ff[1])}(?:${TR}${titel})?`] : []), `${FLEX}${TR}${titel}`];
+}
 
 /** Suchmuster für alle Bücher (einmal bauen, oft verwenden); null = keine Bücher */
 export function buchSucher(buecher: Buch[]): ((text: string) => BuchTeil[]) | null {
@@ -74,6 +89,9 @@ export function buchSucher(buecher: Buch[]): ((text: string) => BuchTeil[]) | nu
     if (kurz !== b.titel && kurz.length >= 4 && buecher.filter((x) => x.titel.startsWith(kurz)).length === 1) formen.push({ m: muster(kurz), buch: b, laenge: kurz.length });
   }
   if (!formen.length) return null;
+  const mitSeite = "(?=[,:]?[ \\t]*(?:S\\.?|Seiten?)[ \\t]*\\d)";
+  // hinter den genauen Titeln: Länge 0 (Reihenfolge je Buch bleibt)
+  for (const b of buecher) for (const m of kurzformen(b)) formen.push({ m: m + mitSeite, buch: b, laenge: 0 });
   formen.sort((a, b) => b.laenge - a.laenge);
   const re = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${formen.map((f) => `(${f.m})`).join("|")})(?![\\p{L}\\p{N}_])${SEITE}`, "giu");
   return (text) => {

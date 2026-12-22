@@ -1,20 +1,55 @@
 /** Schulbücher in der Planung: Schnelllinks je Fach, Auswahl beim Planen, Einrichten über einen OneDrive-Ordner. */
+import { signal } from "@preact/signals";
 import { useState } from "preact/hooks";
 import { BUCH_LISTE, buchSucher, buchTitel, buchVorschlaege, buchWert, buecherFuer, buecherLesen, type Buch, type BuchTeil } from "../daten/buecher";
 import { odAdresse } from "../daten/links";
+import { vergleichsName } from "../daten/pfadSuche";
 import type { Zeile } from "../daten/schema";
 import { aendern, aktuell, alsEinSchritt, loeschen, neu } from "../daten/store";
-import type { DateiEintrag } from "../speicher/speicher";
+import type { DateiEintrag, Speicher } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
 import { DateiWahl } from "./DateiWahl";
 import { Symbol } from "./symbole";
 
-let stand: { listen: Zeile[]; buecher: Buch[]; sucher: ReturnType<typeof buchSucher> } | null = null;
+/** Fächer, deren Bücher der Planer im Klassenordner selbst findet */
+export const BUCH_ORTE = [
+  { fach: "D", name: "Deutsch", ordner: "2_Deutsch", buch: /flex.*flora/i },
+  { fach: "M", name: "Mathematik", ordner: "2_Mathematik", buch: /alles.*klar/i },
+];
+/** Im Klassenordner gefundene Bücher (null = noch nicht gesucht) */
+export const gefundeneBuecher = signal<Buch[] | null>(null);
+let gesucht: Speicher | null = null;
+
+/** Einmal je Anmeldung nach den Büchern sehen. Fehlt der Ordner, bleibt es bei den eingerichteten. */
+export async function buecherSuchen(s: Speicher): Promise<void> {
+  if (gesucht === s) return;
+  gesucht = s;
+  gefundeneBuecher.value = null;
+  try {
+    const klasse = await s.dateienIn(await s.klassenOrdner());
+    const je = await Promise.all(
+      BUCH_ORTE.map(async (o): Promise<Buch[]> => {
+        const f = klasse.find((e) => e.ordner && vergleichsName(e.name) === vergleichsName(o.ordner));
+        const b = f && (await s.dateienIn(f)).find((e) => e.ordner && o.buch.test(e.name));
+        if (!b) return [];
+        return buchVorschlaege<DateiEintrag>(await s.dateienIn(b)).filter((v) => v.an).map((v) => ({ fach: o.fach, titel: v.titel, datei: v.eintrag.name, url: odAdresse(v.eintrag) }));
+      }),
+    );
+    if (gesucht === s) gefundeneBuecher.value = je.flat();
+  } catch {
+    if (gesucht === s) gefundeneBuecher.value = [];
+  }
+}
+
+let stand: { listen: Zeile[]; gefunden: Buch[] | null; buecher: Buch[]; sucher: ReturnType<typeof buchSucher> } | null = null;
 function holen() {
   const listen = aktuell("einstellungen", "Listen");
-  if (stand?.listen !== listen) {
-    const buecher = buecherLesen(listen);
-    stand = { listen, buecher, sucher: buchSucher(buecher) };
+  const gefunden = gefundeneBuecher.value;
+  if (stand?.listen !== listen || stand.gefunden !== gefunden) {
+    const eigene = buecherLesen(listen);
+    // selbst eingerichtete gehen vor, je Fach
+    const buecher = [...eigene, ...(gefunden ?? []).filter((b) => !eigene.some((e) => e.fach === b.fach))];
+    stand = { listen, gefunden, buecher, sucher: buchSucher(buecher) };
   }
   return stand;
 }

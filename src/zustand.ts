@@ -54,8 +54,11 @@ export const meldungen = signal<Meldung[]>([]);
 let naechste = 1;
 
 export function melden(art: Meldung["art"], text: string, dauer = art === "fehler" ? 8000 : 3000): void {
+  // peek: Wer beim Zeichnen etwas meldet, darf nicht von der Liste abhängen – sonst zeichnet er endlos neu
+  const da = meldungen.peek();
+  if (da.some((x) => x.art === art && x.text === text)) return;
   const m = { id: naechste++, art, text };
-  meldungen.value = [...meldungen.value, m];
+  meldungen.value = [...da, m];
   setTimeout(() => (meldungen.value = meldungen.value.filter((x) => x.id !== m.id)), dauer);
 }
 

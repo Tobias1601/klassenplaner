@@ -1,10 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
-import { autoAusblenden, beamer, klarnamen, melden, phase, VERTRAULICH } from "../zustand";
+import { autoAusblenden, beamer, klarnamen, melden, phase, speicher, VERTRAULICH } from "../zustand";
 import { rueckgaengig } from "../daten/store";
 import { Kopfzeile } from "./Kopfzeile";
 import { Anmeldung } from "./Anmeldung";
 import { Einrichtung } from "./Einrichtung";
 import { Meldungen } from "./Meldungen";
+import { buecherSuchen } from "./Buecher";
 import { Buchansicht } from "./Buchansicht";
 import { FehlerSeite } from "./FehlerSeite";
 import { link, route } from "./route";
@@ -122,6 +123,7 @@ export function App() {
   useEffect(() => {
     if (phase.value !== "bereit") return;
     void laden("einstellungen", "Listen").catch(() => undefined); // Schulbücher, damit sie in Texten als Links erscheinen
+    if (speicher.value) void buecherSuchen(speicher.value);
     const t = window.setTimeout(() => void pfadLinksAufloesen().catch(() => undefined), 2500);
     return () => {
       window.clearTimeout(t);

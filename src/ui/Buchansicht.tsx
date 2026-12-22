@@ -8,10 +8,11 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import pdfjsAdresse from "pdfjs-dist/legacy/build/pdf.min.mjs?url";
 import workerAdresse from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import type { Buch } from "../daten/buecher";
+import { buchTitel, type Buch } from "../daten/buecher";
 import { getroffen, markierung, naechstesWort, woerterAus, type Kasten, type Notiz, type Strich, type Wort } from "../daten/buchNotizen";
 import { odLesen } from "../daten/links";
 import { speicher } from "../zustand";
+import { alleBuecher } from "./Buecher";
 import { BuchTextfeld } from "./BuchTextfeld";
 import { LETZTE_SEITE, offenesBuch } from "./buchOffen";
 import { imOneDriveOeffnen } from "./gemeinsam";
@@ -386,6 +387,10 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
     if (farbArt) setFarben({ ...farben, [farbArt]: f });
     if (dieser) textAendern({ ...dieser, farbe: f });
   };
+  // „AK S. 12“ meint Teil A; im zweiten Halbjahr ist man so mit einem Klick in Teil B
+  const wechsel = { AK_A: "AK_B", AK_B: "AK_A" }[buchTitel(buch.datei)];
+  const zweiter = wechsel && alleBuecher().find((b) => buchTitel(b.datei) === wechsel);
+  const andererTeil = zweiter ? { buch: zweiter, teil: wechsel === "AK_B" ? "→ Teil B" : "→ Teil A" } : null;
   // die zweite Leiste bleibt nach dem ersten Werkzeug stehen, sonst springt die Seite bei jedem Wechsel
   if (werkzeug || dieser) optionen.current = true;
   const Knopf = (p: { text: string; titel: string; an?: boolean; aus?: boolean; tun: () => void }) => (
@@ -396,6 +401,9 @@ function Ansicht({ buch, start }: { buch: Buch; start: number }) {
     <div class="buch-ansicht nicht-drucken" ref={rahmen} tabIndex={-1} role="dialog" aria-modal="true" aria-label={buch.titel}>
       <div class="buch-leiste">
         <strong class="buch-titel">{buch.titel}</strong>
+        {andererTeil && (
+          <Knopf text={andererTeil.teil} titel={`Seite ${seite} in ${andererTeil.teil} zeigen`} tun={() => (offenesBuch.value = { buch: andererTeil.buch, seite })} />
+        )}
         <span class="buch-knoepfe">
           <Knopf text="←" titel="Seite zurück" aus={seite <= 1} tun={() => gehe(seite - 1)} />
           <form class="zeile eng" onSubmit={(e) => { e.preventDefault(); const i = e.currentTarget.querySelector("input")!; gehe(parseInt(i.value, 10)); i.blur(); }}>
