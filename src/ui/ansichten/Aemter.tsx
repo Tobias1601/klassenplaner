@@ -3,7 +3,7 @@
  * Gespeichert werden nur Kürzel.
  */
 import { useState } from "preact/hooks";
-import { heute, montagDerSW, kurz, schulwoche } from "../../daten/datum";
+import { heute, montagDerSW, kurz, plusTage, schulwoche } from "../../daten/datum";
 import { aemterVerteilen, dienstVerstoesse, dienstZaehlung, teile, type Regel, type RegelArt } from "../../daten/klassenLogik";
 import type { Zeile } from "../../daten/schema";
 import { aendern, alsEinSchritt, laden, loeschen, neu, useTabelle } from "../../daten/store";
@@ -56,6 +56,11 @@ export function Aemter() {
     await aendern("organisation", "Dienste", d, { Kinder: k.join("; ") }, true).catch(() => undefined);
   };
 
+  const wocheLeeren = () =>
+    alsEinSchritt(`Einteilung SW ${sw} entfernt`, async () => {
+      for (const d of woche) await loeschen("organisation", "Dienste", d, true);
+    });
+
   const amtDazu = async () => {
     const name = window.prompt("Name des Dienstes (z. B. Tafeldienst):", "");
     if (!name?.trim()) return;
@@ -77,11 +82,18 @@ export function Aemter() {
       <section class="karte">
         <h2 class="zeile zwischen">
           Dienste in SW {sw}
-          {liste.length > 0 && (
-            <button type="button" class="knopf klein-knopf" onClick={() => void aemterFuerWoche(sw, aemter, dienste).catch(() => undefined)}>
-              {woche.length ? "🎲 Neu verteilen" : "Dienste verteilen"}
-            </button>
-          )}
+          <span class="zeile eng">
+            {woche.length > 0 && (
+              <Bestaetigen klasse="knopf klein-knopf leise-knopf" frage={`Einteilung für SW ${sw} entfernen?`} onJa={() => void wocheLeeren().catch(() => undefined)}>
+                Einteilung entfernen
+              </Bestaetigen>
+            )}
+            {liste.length > 0 && (
+              <button type="button" class="knopf klein-knopf" onClick={() => void aemterFuerWoche(sw, aemter, dienste).catch(() => undefined)}>
+                {woche.length ? "🎲 Neu verteilen" : "Dienste verteilen"}
+              </button>
+            )}
+          </span>
         </h2>
         {!liste.length ? (
           <p class="leise">Noch keine Dienste. Lege unten welche an.</p>
@@ -176,10 +188,15 @@ export function Aemter() {
 
 /** Wer hatte welchen Dienst schon wie oft? */
 function Uebersicht({ liste, dienste }: { liste: Zeile[]; dienste: Zeile[] }) {
-  const zahl = dienstZaehlung(dienste.map((d) => ({ sw: Number(d.SW), amtId: String(d.AmtID), kinder: teile(d.Kinder) })));
+  // gezählt wird erst, wenn die Schulwoche vorbei ist (ab Samstag) – vorher ist es nur eingeteilt
+  const vorbei = (sw: number) => plusTage(montagDerSW(sw), 5) <= heute();
+  const alle = dienste.map((d) => ({ sw: Number(d.SW), amtId: String(d.AmtID), kinder: teile(d.Kinder) }));
+  const zahl = dienstZaehlung(alle.filter((d) => vorbei(d.sw)));
+  const geplant = (k: string, amt: string) => alle.filter((d) => !vorbei(d.sw) && d.amtId === amt && d.kinder.includes(k)).map((d) => `SW ${d.sw}`).join(", ");
   return (
     <details class="karte dienst-uebersicht">
       <summary><strong>Wer war schon dran?</strong></summary>
+      <p class="leise klein">Gezählt wird eine Woche erst, wenn sie vorbei ist. Neu verteilen ändert vorher nichts an der Zählung.</p>
       <div class="tabelle-rahmen">
         <table>
           <thead><tr><th>Kind</th>{liste.map((a) => <th key={String(a.ID)}>{String(a.Name)}</th>)}<th>gesamt</th></tr></thead>
@@ -189,7 +206,15 @@ function Uebersicht({ liste, dienste }: { liste: Zeile[]; dienste: Zeile[] }) {
               return (
                 <tr key={k}>
                   <th>{kindName(k)}</th>
-                  {n.map((x, i) => <td key={i} class={x ? "" : "leise"}>{x ? `${x}×` : teile(liste[i].Ohne).includes(k) ? "–" : "noch nie"}</td>)}
+                  {n.map((x, i) => {
+                    const plan = geplant(k, String(liste[i].ID));
+                    return (
+                      <td key={i} class={x ? "" : "leise"}>
+                        {x ? `${x}×` : plan ? "" : teile(liste[i].Ohne).includes(k) ? "–" : "noch nie"}
+                        {plan && <span class="leise">{x ? " · " : ""}eingeteilt {plan}</span>}
+                      </td>
+                    );
+                  })}
                   <td><strong>{n.reduce((a, b) => a + b, 0)}</strong></td>
                 </tr>
               );

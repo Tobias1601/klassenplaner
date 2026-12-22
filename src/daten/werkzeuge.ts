@@ -16,6 +16,9 @@ export function werkzeugName(name: string): string {
   );
 }
 
+/** Reihenfolge: Timer, (Namensrad = 1), Heft-Editor, dann der Rest */
+export const werkzeugRang = (name: string): number => (/timer/i.test(name) ? 0 : /namensrad/i.test(name) ? 1 : /heft/i.test(name) ? 2 : 3);
+
 /** Versionsnummer aus dem Dateinamen („…_v16.html“ → [16], „v2.1“ → [2, 1]); ohne Nummer → [] */
 function version(name: string): number[] {
   const m = /v(\d+(?:\.\d+)*)\.html?$/i.exec(name.replace(/[_\s-]+(?=v\d)/i, ""));

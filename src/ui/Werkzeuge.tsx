@@ -8,7 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import { heute, schulwoche } from "../daten/datum";
 import { aendern, neu, useTabelle, zumBearbeiten } from "../daten/store";
 import { base64, istSchrift, schriftFamilie, schriftFormat } from "../daten/schriften";
-import { istWerkzeug, neuesteVersionen, werkzeugName } from "../daten/werkzeuge";
+import { istWerkzeug, neuesteVersionen, werkzeugName, werkzeugRang } from "../daten/werkzeuge";
 import type { DateiEintrag } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
 import { DateiWahl } from "./DateiWahl";
@@ -146,6 +146,10 @@ export function Werkzeuge({ gross = false }: { gross?: boolean }) {
     }
   };
 
+  // null = Namensrad (gehört zum Planer), der Rest kommt aus dem Ordner
+  const rang = (e: DateiEintrag | null) => werkzeugRang(e?.name ?? "Namensrad");
+  const liste = [null, ...(dateien ?? [])].sort((a, b) => rang(a) - rang(b) || (a?.name ?? "").localeCompare(b?.name ?? "", "de"));
+
   return (
     <section class={"karte" + (gross ? " werkzeug-seite" : "")}>
       <div class="zeile">
@@ -154,8 +158,18 @@ export function Werkzeuge({ gross = false }: { gross?: boolean }) {
           <button type="button" class="knopf klein-knopf leise-knopf" title="Ordner neu einlesen" onClick={() => void einlesen()}>↻</button>
         )}
       </div>
-      <div class="kacheln werkzeug-eigene">
-        <a class="kachel" href="#" title="Glücksrad mit den Namen der Klasse" onClick={(e) => (e.preventDefault(), namensradOeffnen())}>Namensrad</a>
+      <div class="kacheln">
+        {liste.map((e) =>
+          e === null ? (
+            <a key="namensrad" class="kachel" href="#" title="Glücksrad mit den Namen der Klasse" onClick={(ev) => (ev.preventDefault(), namensradOeffnen())}>Namensrad</a>
+          ) : bereit[e.id] ? (
+            <a key={e.id} class="kachel" href={werkzeugAdresse(e.id)} target="_blank" rel="noopener noreferrer" title={e.name}>
+              {werkzeugName(e.name)}
+            </a>
+          ) : (
+            <span key={e.id} class="kachel aus" title={e.name}>{werkzeugName(e.name)} <span class="leise klein">lädt …</span></span>
+          ),
+        )}
       </div>
       {!ort ? (
         <>
@@ -166,19 +180,7 @@ export function Werkzeuge({ gross = false }: { gross?: boolean }) {
         <p class="leise klein">lädt …</p>
       ) : dateien.length === 0 ? (
         <p class="leise klein">{fehler || `Keine HTML-Dateien in „${ort.name}“.`}</p>
-      ) : (
-        <div class="kacheln">
-          {dateien.map((e) =>
-            bereit[e.id] ? (
-              <a key={e.id} class="kachel" href={werkzeugAdresse(e.id)} target="_blank" rel="noopener noreferrer" title={e.name}>
-                {werkzeugName(e.name)}
-              </a>
-            ) : (
-              <span key={e.id} class="kachel aus" title={e.name}>{werkzeugName(e.name)} <span class="leise klein">lädt …</span></span>
-            ),
-          )}
-        </div>
-      )}
+      ) : null}
       {ort && dateien && dateien.length > 0 && fehler && <p class="leise klein">{fehler}</p>}
       {ort && (
         <button type="button" class="knopf klein-knopf leise-knopf" title={`Werkzeug-Ordner: ${ort.name}`} onClick={() => setWaehlen(true)}>

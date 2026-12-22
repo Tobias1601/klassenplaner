@@ -309,7 +309,12 @@ input[type="search"] { width: auto; min-width: 160px; }
 .platz.leer { border-style: dashed; }
 /* ungerade Platzzahl: der erste Platz geht über die ganze Breite (Kopfende) */
 .tisch-plaetze.ungerade .platz:first-child { grid-column: 1 / -1; }
-.platz select { width: 100%; border: 0; background: transparent; }
+.platz { display: flex; align-items: center; gap: 0.2rem; }
+.platz-name { flex: 1; min-width: 0; padding: 0.35rem 0.3rem; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; user-select: none; -webkit-user-select: none; }
+.platz.gewaehlt { border-color: var(--akzent); background: var(--akzent-weich); }
+.platz.ziel { outline: 2px dashed var(--akzent); outline-offset: 1px; }
+.platz select { width: 1.7rem; flex: none; padding: 0.3rem 0; border: 0; background: transparent; color: transparent; cursor: pointer; }
+.platz select option { color: var(--text); background: var(--flaeche); }
 .nur-drucken { display: none; }
 
 @media print {
@@ -872,7 +877,6 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .buch-punkt { width: 0.7rem; height: 0.7rem; border-radius: 50%; flex: none; }
 .ordner-karte + .schnell-leiste { margin: 1rem 0; }
 .ordner-karte .datei-liste { max-height: 22rem; }
-.werkzeug-eigene { margin-bottom: 0.7rem; }
 .karten-wahl { position: relative; }
 .karten-wahl summary { list-style: none; cursor: pointer; }
 .karten-wahl summary::-webkit-details-marker { display: none; }
@@ -886,3 +890,9 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .tabelle-rahmen { overflow-x: auto; margin-top: 0.6rem; }
 .dienst-uebersicht table { border-collapse: collapse; font-size: 0.88rem; }
 .dienst-uebersicht th, .dienst-uebersicht td { text-align: left; padding: 0.25rem 0.8rem 0.25rem 0; border-bottom: 1px solid var(--linie); }
+@media (max-width: 520px) { .werkzeug-seite .kacheln { grid-template-columns: 1fr; } .werkzeug-seite .kachel { min-height: 3.4rem; } }
+@media print { .platz { justify-content: center; } .platz-name { font-size: 1.1rem; font-weight: 600; text-align: center; padding: 0.5rem; } }
+.platz { position: relative; }
+.platz::after { content: "▾"; position: absolute; right: 0.75rem; color: var(--leise); pointer-events: none; }
+@media print { .platz::after { content: none; } }
+.werkzeug-seite .kacheln { margin: 0.7rem 0; }

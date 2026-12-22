@@ -23,6 +23,9 @@ export function Sitzplan() {
   const regelZeilen = useTabelle("organisation", "Sitzregeln");
   const [wahl, setWahl] = useState<string | null>(null);
   const [ziehe, setZiehe] = useState<string | null>(null);
+  /** angetipptes Kind: nächster angetippter Platz = tauschen (für Handy und Tablet) */
+  const [getippt, setGetippt] = useState<string | null>(null);
+  const [ueber, setUeber] = useState<string | null>(null);
   const [zieheTisch, setZieheTisch] = useState<string | null>(null);
   const [mischt, setMischt] = useState(false);
   if (!plaene || !plaetze || !regelZeilen) return <Laden />;
@@ -48,9 +51,11 @@ export function Sitzplan() {
     const ziel = platz(g, nr);
     const herkunft = meine.find((x) => x.Kind === kz);
     if (ziel?.Kind === kz) return;
-    if (herkunft) await aendern("organisation", "Sitzplaetze", herkunft, { Kind: ziel?.Kind ?? null }, true);
-    if (ziel) await aendern("organisation", "Sitzplaetze", ziel, { Kind: kz || null }, true);
-    else await neu("organisation", "Sitzplaetze", [{ PlanID: plan.ID, Gruppe: g, Platz: nr, Kind: kz || null }], true);
+    await alsEinSchritt(herkunft && ziel?.Kind ? "Plätze getauscht" : "Platz geändert", async () => {
+      if (kz && herkunft) await aendern("organisation", "Sitzplaetze", herkunft, { Kind: ziel?.Kind ?? null }, true);
+      if (ziel) await aendern("organisation", "Sitzplaetze", ziel, { Kind: kz || null }, true);
+      else await neu("organisation", "Sitzplaetze", [{ PlanID: plan.ID, Gruppe: g, Platz: nr, Kind: kz || null }], true);
+    });
   };
 
   const neuerPlan = async () => {
@@ -201,7 +206,7 @@ export function Sitzplan() {
         <p>Noch kein Sitzplan. <button class="link" onClick={() => void neuerPlan()}>Jetzt anlegen</button></p>
       ) : (
         <>
-          <p class="leise klein nicht-drucken">Kind auf einen Platz ziehen oder Platz anklicken und Kind wählen. Sitzt dort schon jemand, wird getauscht. Ganze Tische: „⇄ tauschen“ oder den Tischnamen auf einen anderen Tisch ziehen; Namen anklicken zum Umbenennen.</p>
+          <p class="leise klein nicht-drucken">Einen Namen auf einen anderen ziehen: Die beiden tauschen. Oder nacheinander antippen. Über den kleinen Pfeil wählst du ein Kind aus der Liste. Ganze Tische: „⇄ tauschen“ oder den Tischnamen auf einen anderen Tisch ziehen; Namen anklicken zum Umbenennen.</p>
           {(() => {
             const v = regelVerstoesse(belegungAus(meine), regeln);
             return v.length > 0 ? (
@@ -246,20 +251,30 @@ export function Sitzplan() {
                   {plaetzeVon(g).map((x) => {
                     const nr = Number(x.Platz);
                     const kz = String(x?.Kind ?? "");
+                    const ort = `${g}#${nr}`;
+                    const tippen = () => {
+                      if (!getippt) return kz ? setGetippt(kz) : undefined;
+                      if (getippt !== kz) void setzen(g, nr, getippt).catch(() => undefined);
+                      setGetippt(null);
+                    };
                     return (
                       <div
                         key={nr}
-                        class={"platz" + (kz ? "" : " leer")}
+                        class={"platz" + (kz ? "" : " leer") + (kz && (kz === getippt || kz === ziehe) ? " gewaehlt" : "") + (ziehe && ziehe !== kz && ueber === ort ? " ziel" : "")}
                         draggable={!!kz}
-                        onDragStart={() => setZiehe(kz)}
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={(e) => { e.preventDefault(); if (ziehe) void setzen(g, nr, ziehe).catch(() => undefined); setZiehe(null); }}
+                        onDragStart={(e) => { e.dataTransfer?.setData("text/plain", kz); setGetippt(null); setZiehe(kz); }}
+                        onDragEnd={() => { setZiehe(null); setUeber(null); }}
+                        onDragOver={(e) => { if (!ziehe) return; e.preventDefault(); if (ueber !== ort) setUeber(ort); }}
+                        onDrop={(e) => { e.preventDefault(); if (ziehe && ziehe !== kz) void setzen(g, nr, ziehe).catch(() => undefined); setZiehe(null); setUeber(null); }}
                       >
-                        <select value={kz} onChange={(e) => void setzen(g, nr, (e.target as HTMLSelectElement).value).catch(() => undefined)} aria-label={`${g}, Platz ${nr}`}>
+                        <span class="platz-name" role="button" tabIndex={0} aria-pressed={!!kz && kz === getippt} aria-label={`${g}, Platz ${nr}: ${kz ? kindName(kz) : "frei"}`}
+                          onClick={tippen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tippen(); } }}>
+                          {kz ? kindName(kz) : "—"}
+                        </span>
+                        <select value={kz} onChange={(e) => void setzen(g, nr, (e.target as HTMLSelectElement).value).catch(() => undefined)} aria-label={`Kind wählen: ${g}, Platz ${nr}`} title="Kind aus der Liste wählen">
                           <option value="">—</option>
                           {kinder.map((k) => <option key={k.kuerzel} value={k.kuerzel}>{kindName(k.kuerzel)}</option>)}
                         </select>
-                        <span class="nur-drucken">{kz ? kindName(kz) : ""}</span>
                       </div>
                     );
                   })}
@@ -275,7 +290,9 @@ export function Sitzplan() {
                 <h3>Noch ohne Platz</h3>
                 <div class="chips">
                   {ohnePlatz.map((k) => (
-                    <span key={k.kuerzel} class="chip" draggable onDragStart={() => setZiehe(k.kuerzel)}>{kindName(k.kuerzel)}</span>
+                    <span key={k.kuerzel} class={"chip knopf-chip" + (getippt === k.kuerzel ? " an" : "")} draggable role="button" tabIndex={0}
+                      onClick={() => setGetippt(getippt === k.kuerzel ? null : k.kuerzel)}
+                      onDragStart={(e) => { e.dataTransfer?.setData("text/plain", k.kuerzel); setGetippt(null); setZiehe(k.kuerzel); }} onDragEnd={() => { setZiehe(null); setUeber(null); }}>{kindName(k.kuerzel)}</span>
                   ))}
                 </div>
               </>
