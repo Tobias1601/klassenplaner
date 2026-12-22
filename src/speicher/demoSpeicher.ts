@@ -21,14 +21,19 @@ const f = (id: string, name: string, ordner = false): DateiEintrag => ({
   ordner,
   geaendert: "2026-11-20",
 });
-/** kleinste gültige PDF mit einer Zeile Text */
-const DEMO_PDF = (() => {
+/** kleine gültige PDF mit einer Zeile Text je Seite */
+function demoPdf(zeilen: string[]): string {
   const teile = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    "<< /Length 60 >>\nstream\nBT /F1 20 Tf 60 760 Td (Periodenplan Mathematik - Demo-PDF) Tj ET\nendstream",
+    "<< /Type /Pages /Kids [" + zeilen.map((_, i) => `${4 + 2 * i} 0 R`).join(" ") + `] /Count ${zeilen.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...zeilen.flatMap((z, i) => {
+      const s = `BT /F1 20 Tf 60 760 Td (${z}) Tj ET`;
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+        `<< /Length ${s.length} >>\nstream\n${s}\nendstream`,
+      ];
+    }),
   ];
   let pdf = "%PDF-1.4\n";
   const pos: number[] = [];
@@ -40,7 +45,7 @@ const DEMO_PDF = (() => {
   pdf += `xref\n0 ${teile.length + 1}\n0000000000 65535 f \n${pos.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}`;
   pdf += `trailer\n<< /Size ${teile.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return pdf;
-})();
+}
 
 /** Erfundener Periodenplan als kleine Word-Datei (Aufbau wie die echten) */
 function demoPeriodenplan(fach: "M" | "D"): Uint8Array {
@@ -229,6 +234,10 @@ export class DemoSpeicher implements Speicher {
       mitMeta({ ID: "vk-sp1", ZielTyp: "Kind", ZielID: "K01", DriveItemId: "gke0p", Name: `Bewertungsbogen_${a.Vorname}.pdf`, Pfad: null, MimeTyp: "application/pdf", Titel: "Bewertungsbogen", Url: sp(`Google Drive Kopie/Deutsch/Kompetenzcheck Deutsch 1/Ergebnisse/Bewertungsbogen_${a.Vorname}.pdf`) }, "Import"),
       mitMeta({ ID: "vk-sp2", ZielTyp: "Kind", ZielID: "K02", DriveItemId: null, Name: "Weg.pdf", Pfad: null, MimeTyp: null, Titel: "Gibt es nicht mehr", Url: sp("Alt/Weg.pdf") }, "Import"),
     );
+    this.daten.get("einstellungen/Listen")!.push(
+      { Liste: "Buch", Wert: "D | FFblau - Lesen | _FFblau_4_Lesen_ocr.pdf | od:demo/bd4", Reihenfolge: 1 },
+      { Liste: "Buch", Wert: "M | AK_A | Alles Klar 4 Teil A_ocr.pdf | od:demo/bm2", Reihenfolge: 2 },
+    );
     this.daten.get("einstellungen/Listen")!.push({ Liste: "LinkUmzug", Wert: `1DeMoGoOgLeIdxxxxxxxx\t${sp("Google Drive Kopie/Deutsch/Lesepass.pdf")}`, Reihenfolge: 0 });
   }
 
@@ -391,7 +400,8 @@ export class DemoSpeicher implements Speicher {
       const zeilen = ["SW 15 / KW 52", "der Schlitten: Der Schlitten steht im Keller.", "leise: Sie flüstert: „Sei leise!“", "SW 18 / KW 2", "der Drache: Der Drache fliegt hoch."];
       return new Blob([zipSync({ "word/document.xml": strToU8(`<w:document><w:body>${zeilen.map((z) => `<w:p><w:r><w:t>${z}</w:t></w:r></w:p>`).join("")}</w:body></w:document>`) }) as Uint8Array<ArrayBuffer>]);
     }
-    if (o.id === "pmpdf") return new Blob([DEMO_PDF], { type: "application/pdf" });
+    if (o.id === "pmpdf") return new Blob([demoPdf(["Periodenplan Mathematik - Demo-PDF"])], { type: "application/pdf" });
+    if (/^b[dm]\d/.test(o.id)) return new Blob([demoPdf(Array.from({ length: 60 }, (_, i) => `Demo-Buch, Seite ${i + 1}`))], { type: "application/pdf" });
     if (o.id === "pm" || o.id === "pd") return new Blob([demoPeriodenplan(o.id === "pm" ? "M" : "D") as Uint8Array<ArrayBuffer>]);
     const html = `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>${name}</title>` +
       `<body style="font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0"><div><h1>${name}</h1><p>Demo-Werkzeug (erfunden)</p><pre id="p4d"></pre></div>` +

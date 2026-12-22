@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buchSucher, buchTitel, buchVorschlaege, buchWert, buecherLesen, type Buch } from "./buecher";
+import { buchSeite, buchSucher, buchTitel, buchVorschlaege, buchWert, buecherLesen, type Buch } from "./buecher";
 
 const buch = (fach: string, titel: string): Buch => ({ fach, titel, datei: titel + ".pdf", url: `od:d/${titel.replace(/\W/g, "")}` });
 const BUECHER = [buch("D", "FFblau - Lesen"), buch("D", "FFgrün - Richtig schreiben"), buch("D", "FF - Lernwörterheft"), buch("M", "AK_A"), buch("M", "AK_Heft")];
@@ -41,5 +41,9 @@ describe("Schulbücher", () => {
     const s = "Start\nAK_A S. 42\nEnde";
     expect(buchSucher(BUECHER)!(s).map((t) => t.text).join("")).toBe(s);
     expect(buchSucher([])).toBeNull();
+  });
+
+  it("Seite aus dem Text", () => {
+    expect(["AK_A S. 42, 43", "FFblau - Lesen S. 12-13", "ak a S.5", "FF - Lernwörterheft Seite 7", "AK_A", "AK_A S. "].map(buchSeite)).toEqual([42, 12, 5, 7, null, null]);
   });
 });

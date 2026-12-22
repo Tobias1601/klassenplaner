@@ -5,6 +5,7 @@ import { Kopfzeile } from "./Kopfzeile";
 import { Anmeldung } from "./Anmeldung";
 import { Einrichtung } from "./Einrichtung";
 import { Meldungen } from "./Meldungen";
+import { Buchansicht } from "./Buchansicht";
 import { FehlerSeite } from "./FehlerSeite";
 import { link, route } from "./route";
 import { Symbol } from "./symbole";
@@ -199,6 +200,7 @@ export function App() {
           {phase.value === "fehler" && <FehlerSeite />}
         </main>
       )}
+      <Buchansicht />
       <Meldungen />
     </>
   );

@@ -132,7 +132,7 @@ textarea, input[type="text"], input[type="search"], input[type="date"], input[ty
 .liste { padding-left: 1.2rem; }
 .protokoll { background: var(--grund); padding: 0.8rem; border-radius: 8px; font-size: 0.85rem; max-height: 300px; overflow: auto; text-align: left; }
 
-.meldungen { position: fixed; bottom: 1rem; right: 1rem; display: flex; flex-direction: column; gap: 0.5rem; z-index: 10; }
+.meldungen { position: fixed; bottom: 1rem; right: 1rem; display: flex; flex-direction: column; gap: 0.5rem; z-index: 60; }
 .meldung { padding: 0.7rem 1rem; border-radius: 8px; color: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2); max-width: 360px; }
 .meldung.ok { background: var(--ok); }
 .meldung.fehler { background: var(--fehler); }
@@ -896,3 +896,39 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .platz::after { content: "▾"; position: absolute; right: 0.75rem; color: var(--leise); pointer-events: none; }
 @media print { .platz::after { content: none; } }
 .werkzeug-seite .kacheln { margin: 0.7rem 0; }
+
+/* Buchansicht (Schulbücher) */
+.buch-ansicht { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--grund); color: var(--text); outline: none; }
+.buch-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; padding: 0.45rem 0.8rem; background: var(--flaeche); border-bottom: 1px solid var(--linie); }
+.buch-titel { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buch-knoepfe { display: flex; align-items: center; gap: 0.35rem; flex: none; max-width: 100%; }
+.buch-knoepfe form { flex-wrap: nowrap; margin: 0; }
+.buch-knoepfe.rechts { margin-left: auto; }
+.buch-leiste input[type="text"].buch-seite { flex: 0 0 3.4rem; width: 3.4rem; min-width: 0; min-height: 32px; padding: 0.2rem 0.4rem; text-align: center; }
+.buch-farbe { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid rgba(148, 163, 184, 0.7); cursor: pointer; }
+.buch-farbe.an { outline: 2px solid var(--text); }
+.buch-buehne { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 8px; }
+.buch-blatt { position: relative; margin: auto; flex: none; line-height: 0; }
+.buch-blatt[hidden] { display: none; }
+.buch-blatt canvas { display: block; background: #fff; }
+.buch-blatt canvas.buch-folie { position: absolute; inset: 0; background: transparent; pointer-events: none; }
+.buch-blatt canvas.buch-folie.malt { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.buch-hinweis { margin: auto; }
+@media (max-width: 700px) { .buch-titel { max-width: 9rem; } .buch-leiste { padding: 0.35rem 0.5rem; gap: 0.35rem 0.6rem; } .buch-knoepfe { flex-wrap: wrap; } }
+.buch-optionen { padding-block: 0.35rem; min-height: 3.1rem; }
+.buch-ansicht .knopf.an { background: var(--akzent-weich); }
+.buch-blatt canvas.buch-folie.marker { mix-blend-mode: multiply; }
+.buch-blatt canvas.buch-folie.textwahl { cursor: text; }
+.buch-blatt canvas.buch-folie.schreiben { cursor: text; }
+.buch-blatt canvas.buch-folie.nur { cursor: default; }
+.buch-text { position: absolute; line-height: 1.25; padding: 0.1em 0.2em; border: 1px solid transparent; border-radius: 4px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-weight: 600; }
+.buch-text:not(.gesperrt):hover, .buch-text.gewaehlt { border-color: #2563eb; }
+.buch-text.schreibt { background: rgba(255, 255, 255, 0.85); cursor: text; }
+.buch-text.gesperrt { pointer-events: none; }
+.buch-text-mass { white-space: pre; }
+.buch-text.schreibt .buch-text-mass { visibility: hidden; }
+.buch-text textarea { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0.1em 0.2em; margin: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; line-height: inherit; white-space: pre; overflow: hidden; resize: none; box-shadow: none; }
+.buch-text-griff, .buch-text-weg { position: absolute; top: -30px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font: 600 14px/1 system-ui, sans-serif; }
+.buch-text-griff { left: -1px; cursor: move; }
+.buch-text-weg { left: 29px; background: #dc2626; cursor: pointer; }
+.buch-text-ecke { position: absolute; right: -8px; bottom: -8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; background: #2563eb; cursor: nwse-resize; touch-action: none; }

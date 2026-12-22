@@ -90,6 +90,12 @@ export function buchSucher(buecher: Buch[]): ((text: string) => BuchTeil[]) | nu
   };
 }
 
+/** Erste Seitenzahl aus dem erkannten Text: „AK_A S. 42, 43“ → 42 */
+export function buchSeite(text: string): number | null {
+  const m = /(?:^|[\s,])(?:S\.?|Seiten?)[ \t]*(\d{1,3})(?!\d)/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+
 /** Bücher eines Fachs; hat das Fach keine eigenen, alle */
 export function buecherFuer(buecher: Buch[], fach: string): Buch[] {
   const eigene = buecher.filter((b) => b.fach === fach);

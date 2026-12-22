@@ -7,6 +7,7 @@ import { dateiArt, dateiName, mitZusatz, odLesen, zerlegen } from "../daten/link
 import { klarnamen, melden, namensliste, speicher } from "../zustand";
 import { einschaetzungFarbe, farbStil, plusFarbe, themaFarbe } from "./farben";
 import { buchTeile } from "./Buecher";
+import { buchOeffnen } from "./buchOffen";
 import { Symbol } from "./symbole";
 
 export function Laden() {
@@ -61,8 +62,13 @@ export async function odAufloesen(url: string): Promise<string | null> {
   return mitZusatz(w, o.zusatz);
 }
 
+/** Öffnet einen „od:“-Link: Schulbücher in der Buchansicht (gleich auf der Seite aus dem Text), alles andere im OneDrive. */
+export function odOeffnen(url: string, text = ""): void {
+  if (!buchOeffnen(url, text)) imOneDriveOeffnen(url);
+}
+
 /** Öffnet einen „od:“-Link in einem neuen Tab. Das Fenster geht sofort auf (sonst blockt der Browser es). */
-export function odOeffnen(url: string): void {
+export function imOneDriveOeffnen(url: string): void {
   const w = window.open("", "_blank");
   if (w) w.opener = null;
   odAufloesen(url).then(
@@ -91,7 +97,7 @@ export function DateiLink(p: { titel: string; url: string; name?: string }) {
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          odOeffnen(p.url);
+          odOeffnen(p.url, p.titel);
         }}
       >
         <Symbol name={dateiArtVon(p.name ?? p.titel, "")} />
