@@ -2,6 +2,7 @@
 import { buchFarbe, buchReihe } from "../daten/buecher";
 import { useTabelle } from "../daten/store";
 import { alleBuecher, BUCH_ORTE, gefundeneBuecher } from "./Buecher";
+import { BUCH_MIT, buchMit, buchMitSetzen, type BuchMit } from "./buchOffen";
 import { odOeffnen } from "./gemeinsam";
 
 export function SchulbuchKarte() {
@@ -12,9 +13,19 @@ export function SchulbuchKarte() {
     ...o,
     buecher: alle.filter((b) => b.fach === o.fach).sort((a, b) => buchReihe(a.titel) - buchReihe(b.titel)),
   }));
+  const mit = BUCH_MIT.find((m) => m.wert === buchMit())!;
   return (
     <section class="karte schnell-leiste">
-      <h2>Schulbücher</h2>
+      <div class="zeile buch-mit">
+        <h2>Schulbücher</h2>
+        <label class="zeile eng klein">
+          Öffnen mit
+          <select class="klein" value={mit.wert} onChange={(e) => buchMitSetzen((e.target as HTMLSelectElement).value as BuchMit)}>
+            {BUCH_MIT.map((m) => <option key={m.wert} value={m.wert}>{m.name}</option>)}
+          </select>
+        </label>
+        <span class="leise klein">{mit.info}</span>
+      </div>
       {gruppen.map((g) => (
         <div key={g.fach} class="buch-gruppe">
           <span class="leise klein">{g.name}</span>

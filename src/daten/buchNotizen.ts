@@ -65,3 +65,24 @@ export function getroffen(n: Notiz, px: number, py: number, r: number, v: number
     return Math.hypot(px - ax - t * (bx - ax), py / v - ay - t * (by - ay)) < weit;
   });
 }
+
+/** Rechteck um die Notiz (v = Breite/Höhe der Seite). Bei Text zählt nur die linke obere Ecke. */
+export function umriss(n: Notiz, v: number): Kasten {
+  if (n.art === "text") return [n.x, n.y, 0, 0];
+  const rand = n.art === "textmarker" ? 0 : n.dicke / 2;
+  const x = n.art === "textmarker" ? n.kaesten.flatMap((k) => [k[0], k[0] + k[2]]) : n.punkte.map((p) => p[0]);
+  const y = n.art === "textmarker" ? n.kaesten.flatMap((k) => [k[1], k[1] + k[3]]) : n.punkte.map((p) => p[1]);
+  const [x0, x1] = [Math.min(...x) - rand, Math.max(...x) + rand];
+  const [y0, y1] = [Math.min(...y) - rand * v, Math.max(...y) + rand * v];
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** Notiz verschieben; ihre Mitte bleibt auf der Seite */
+export function verschoben<N extends Notiz>(n: N, dx: number, dy: number, v: number): N {
+  const [x, y, b, h] = umriss(n, v);
+  const rein = (d: number, m: number) => Math.min(0.98, Math.max(n.art === "text" ? 0 : 0.02, m + d)) - m;
+  const [a, c] = [rein(dx, x + b / 2), rein(dy, y + h / 2)];
+  if (n.art === "text") return { ...n, x: n.x + a, y: n.y + c };
+  if (n.art === "textmarker") return { ...n, kaesten: n.kaesten.map(([kx, ky, kb, kh]) => [kx + a, ky + c, kb, kh]) };
+  return { ...n, punkte: n.punkte.map(([px, py]) => [px + a, py + c]) };
+}

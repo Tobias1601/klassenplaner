@@ -950,3 +950,10 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .buch-leiste { flex: none; }
 .buch-blatt canvas { width: 100%; height: 100%; }
 .buch-warten { padding: 3rem 1.5rem; text-align: center; }
+.buch-mit { flex-wrap: wrap; align-items: center; }
+.buch-mit h2 { margin: 0; }
+.buch-marke { position: absolute; margin: -4px; padding: 4px; box-sizing: content-box; border: 1px solid #2563eb; border-radius: 4px; cursor: grab; touch-action: none; line-height: 0; }
+.buch-marke .buch-text-weg { left: -1px; }
+.buch-text-weg.doppelt { left: 59px; background: #2563eb; }
+.buch-marke .buch-text-weg.doppelt { left: 29px; }
+.buch-blatt.kopiert, .buch-blatt.kopiert .buch-text, .buch-blatt.kopiert .buch-marke, .buch-blatt.kopiert canvas.buch-folie { cursor: copy; }

@@ -1,4 +1,4 @@
-/** Eingefügter Text in der Buchansicht: antippen = schreiben, ziehen = verschieben, Ecke ziehen = größer/kleiner. */
+/** Eingefügter Text in der Buchansicht: antippen = schreiben, ziehen = verschieben, Alt + ziehen = Kopie, Ecke ziehen = größer/kleiner. */
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { BuchText } from "../daten/buchNotizen";
 
@@ -16,10 +16,13 @@ export function BuchTextfeld(p: {
   /** Stand vor einer Änderung merken */
   merken: () => void;
   weg: () => void;
+  /** Alt + Ziehen: am alten Platz bleibt eine Kopie stehen */
+  kopieLassen: (n: BuchText) => void;
+  verdoppeln: () => void;
 }) {
   const { n } = p;
   const feld = useRef<HTMLTextAreaElement>(null);
-  const zug = useRef<{ art: "ort" | "groesse"; x: number; y: number; n: BuchText; bewegt: boolean } | null>(null);
+  const zug = useRef<{ art: "ort" | "groesse"; x: number; y: number; n: BuchText; bewegt: boolean; kopie: boolean } | null>(null);
   const [offen, setSchreibt] = useState(n.text === "");
   const schreibt = offen && p.gewaehlt;
   const getippt = useRef(false);
@@ -42,7 +45,7 @@ export function BuchTextfeld(p: {
     if (schreibt && art === "ort" && e.target === feld.current) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    zug.current = { art, x: e.clientX, y: e.clientY, n, bewegt: false };
+    zug.current = { art, x: e.clientX, y: e.clientY, n, bewegt: false, kopie: art === "ort" && e.altKey };
   };
   const zieht = (e: PointerEvent) => {
     const z = zug.current;
@@ -53,6 +56,7 @@ export function BuchTextfeld(p: {
       z.bewegt = true;
       p.merken();
       p.waehlen(n.id);
+      if (z.kopie) p.kopieLassen(z.n);
     }
     if (z.art === "ort") {
       const grenze = (w: number) => Math.min(0.98, Math.max(0, w));
@@ -97,6 +101,7 @@ export function BuchTextfeld(p: {
         <>
           <span class="buch-text-griff" title="Ziehen: verschieben" aria-hidden="true">✥</span>
           <button type="button" class="buch-text-weg" title="Text löschen" aria-label="Text löschen" onPointerDown={(e) => e.stopPropagation()} onClick={p.weg}>✕</button>
+          <button type="button" class="buch-text-weg doppelt" title="Verdoppeln (oder Alt + ziehen)" aria-label="Text verdoppeln" onPointerDown={(e) => e.stopPropagation()} onClick={p.verdoppeln}>⧉</button>
           <span class="buch-text-ecke" title="Ziehen: größer oder kleiner" onPointerDown={ab("groesse")} />
         </>
       )}

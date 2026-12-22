@@ -8,9 +8,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import pdfjsAdresse from "pdfjs-dist/legacy/build/pdf.min.mjs?url";
 import workerAdresse from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { getroffen, markierung, naechstesWort, woerterAus, type Kasten, type Notiz, type Strich, type Wort } from "../daten/buchNotizen";
+import { getroffen, markierung, naechstesWort, umriss, verschoben, woerterAus, type Kasten, type Notiz, type Strich, type TextMarke, type Wort } from "../daten/buchNotizen";
 import { BuchTextfeld } from "./BuchTextfeld";
 import type { Notizen } from "./buchKanal";
+import { radZaehler } from "./buchRad";
 
 type Pdfjs = typeof import("pdfjs-dist");
 let pdfjs: Promise<Pdfjs> | null = null;
@@ -33,6 +34,13 @@ async function pdfOeffnen(inhalt: Blob): Promise<PDFDocumentProxy> {
 }
 
 type Werkzeug = "marker" | "stift" | "text" | "radierer";
+
+type Marke = Strich | TextMarke;
+/** Cmd/Strg + C und V: nur in diesem Tab, auch von Seite zu Seite und in den anderen Teil */
+let ablage: { n: Notiz; seite: number } | null = null;
+let letzteId = 0;
+const neueId = () => (letzteId = Math.max(Date.now(), letzteId + 1));
+const kopieVon = <N extends Notiz>(n: N): N => (n.art === "text" ? { ...n, id: neueId() } : { ...n });
 
 const HELL: [string, string][] = [["#fde047", "Gelb"], ["#86efac", "Grün"], ["#7dd3fc", "Blau"], ["#f9a8d4", "Rosa"], ["#fdba74", "Orange"]];
 const KRAEFTIG: [string, string][] = [["#111827", "Schwarz"], ["#dc2626", "Rot"], ["#2563eb", "Blau"], ["#15803d", "Grün"], ["#9333ea", "Lila"]];
@@ -59,6 +67,14 @@ function zeichnen(marker: HTMLCanvasElement, stift: HTMLCanvasElement, notizen: 
     x.stroke();
   }
 }
+
+/** Rahmen um die angeklickte Markierung */
+const MarkenRahmen = ({ k: [x, y, b, h], weg, verdoppeln }: { k: Kasten; weg: () => void; verdoppeln: () => void }) => (
+  <div class="buch-marke" style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${b * 100}%`, height: `${h * 100}%` }}>
+    <button type="button" class="buch-text-weg" title="Markierung löschen" aria-label="Markierung löschen" onClick={weg}>✕</button>
+    <button type="button" class="buch-text-weg doppelt" title="Verdoppeln (oder Alt + ziehen)" aria-label="Markierung verdoppeln" onClick={verdoppeln}>⧉</button>
+  </div>
+);
 
 export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start, sprung, notizen, merkeNotizen, merkeSeite, anderer }: {
   titel: string;
@@ -87,6 +103,15 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
   const [dicke, setDicke] = useState(1);
   const [groesse, setGroesse] = useState(0.028);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
+  /** angeklickte Markierung (Marker oder Stift) */
+  const [marke, setMarke] = useState<Marke | null>(null);
+  /** Alt gedrückt: Texte sind auch mit Marker oder Stift greifbar */
+  const [alt, setAlt] = useState(false);
+  const markenZug = useRef<{ zeiger: number; x: number; y: number; von: Marke; jetzt: Marke; kopie: boolean; bewegt: boolean; fest: boolean } | null>(null);
+  /** Maus über der Seite (Anteile); null = seit dem letzten Einfügen nicht bewegt */
+  const maus = useRef<[number, number] | null>(null);
+  /** wo die nächste Seite nach dem Scrollen beginnt */
+  const landen = useRef<{ links: number; unten: boolean } | null>(null);
   /** Wörter der gezeigten Seite; null = noch nicht gelesen */
   const [woerter, setWoerter] = useState<Wort[] | null>(null);
   /** gezeichnete Seite mit Maßen (hinkt „seite“ beim Laden kurz nach) */
@@ -143,6 +168,40 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
       if (rest.length !== (heft.jetzt[blattNr] ?? []).length) setzen(rest, true);
     }
     setGewaehlt(id);
+    if (id !== null) setMarke(null);
+  };
+  /** nach „Rückgängig“ gibt es die Markierung vielleicht nicht mehr */
+  const dieMarke = marke && hier.includes(marke) ? marke : null;
+  const seitenMass = bild ? bild.b / bild.h : 1;
+  const kopieren = (n: Notiz | undefined | null) => {
+    if (!n) return false;
+    ablage = { n, seite: blattNr };
+    maus.current = null;
+    return true;
+  };
+  const dazu = (n: Notiz) => {
+    setzen([...(heft.jetzt[blattNr] ?? []), n]);
+    if (n.art === "text") waehlen(n.id);
+    else {
+      waehlen(null);
+      setMarke(n);
+    }
+  };
+  const verdoppeln = (n: Notiz) => dazu(verschoben(kopieVon(n), 0.02, 0.02, seitenMass));
+  /** an der Maus; hat sie sich nicht bewegt, leicht versetzt (auf einer anderen Seite an derselben Stelle) */
+  const einfuegen = () => {
+    if (!ablage || !bild) return;
+    const [x, y, b, h] = umriss(ablage.n, seitenMass);
+    const m = maus.current;
+    const weg = ablage.seite === blattNr ? 0.02 : 0;
+    const n = verschoben(kopieVon(ablage.n), m ? m[0] - x - b / 2 : weg, m ? m[1] - y - h / 2 : weg, seitenMass);
+    dazu(n);
+    ablage = { n, seite: blattNr };
+    maus.current = null;
+  };
+  const markeWeg = (m: Marke) => {
+    setMarke(null);
+    setzen(hier.filter((n) => n !== m));
   };
   const malen = () => {
     if (!folie.current || !markerFolie.current) return;
@@ -194,7 +253,10 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
   useEffect(() => {
     if (doc) merkeSeite(seite);
     waehlen(null);
-    buehne.current?.scrollTo(0, 0);
+    setMarke(null);
+    const l = landen.current;
+    landen.current = null;
+    buehne.current?.scrollTo(l?.links ?? 0, l?.unten ? buehne.current.scrollHeight : 0);
   }, [seite, doc]);
 
   useEffect(() => {
@@ -282,12 +344,31 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
   }, [bild?.b, bild?.h]);
 
   // Zoomen mit Trackpad, Mausrad + Strg/Cmd oder zwei Fingern: nur die Seite, nicht der ganze Tab
+  const blaettern = useRef((_: -1 | 1) => {});
+  blaettern.current = (r) => {
+    const n = seite + r;
+    if (!anzahl || n < 1 || n > anzahl) return;
+    landen.current = { links: buehne.current!.scrollLeft, unten: r < 0 };
+    setSeite(n);
+  };
   const zoomJetzt = useRef(zoom);
   zoomJetzt.current = zoom;
   useEffect(() => {
     const el = rahmen.current!;
+    const zaehler = radZaehler();
     const rad = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      if (!e.ctrlKey && !e.metaKey) {
+        const b = buehne.current!;
+        if (!b.contains(e.target as Node) || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        const amRand = e.deltaY > 0 ? b.scrollTop + b.clientHeight >= b.scrollHeight - 2 : b.scrollTop <= 1;
+        if (amRand) e.preventDefault();
+        const w = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0;
+        // Mausrad meldet Vielfache von 120, ein Trackpad immer das Dreifache des Wegs
+        const raste = e.deltaMode === 1 || (w !== 0 && w % 120 === 0 && Math.abs(w + 3 * e.deltaY) > 1);
+        const r = zaehler({ zeit: e.timeStamp, d: e.deltaMode ? e.deltaY * 16 : e.deltaY, raste, amRand });
+        if (r) blaettern.current(r);
+        return;
+      }
       e.preventDefault();
       const d = e.deltaMode ? e.deltaY * 16 : e.deltaY;
       zoomen(Math.exp(-Math.max(-60, Math.min(60, d)) * 0.01), e.clientX, e.clientY);
@@ -313,6 +394,7 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
       finger = { weite: l.weite, zoom: zoomJetzt.current, fx: a.fx, fy: a.fy };
       // angefangenen Strich des ersten Fingers verwerfen
       zug.current = null;
+      markenZug.current = null;
       aktiv.current = null;
       neuerText.current = null;
       wisch.current = null;
@@ -366,12 +448,26 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
         e.preventDefault();
         return zurueck();
       }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && ziel !== "INPUT" && ["c", "x", "v"].includes(e.key)) {
+        if (e.key === "v") {
+          if (ablage) e.preventDefault();
+          return einfuegen();
+        }
+        // mit Marker oder Stift in der Hand gilt die zuletzt gemachte Markierung
+        const gezeichnet = werkzeug === "marker" || werkzeug === "stift" ? hier.filter((n) => n.art !== "text").pop() : null;
+        const n = dieser ?? dieMarke ?? gezeichnet;
+        if (!kopieren(n)) return;
+        e.preventDefault();
+        if (e.key === "x") n!.art === "text" ? textWeg(n!.id) : markeWeg(n as Marke);
+        return;
+      }
       if (ziel === "INPUT" && e.key !== "Escape") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tun: Record<string, () => void> = {
         // Esc geht Schritt für Schritt zurück: Auswahl, Werkzeug
-        Escape: () => (gewaehlt !== null ? waehlen(null) : setWerkzeug(null)),
+        Escape: () => (gewaehlt !== null ? waehlen(null) : dieMarke ? setMarke(null) : setWerkzeug(null)),
         ...(gewaehlt !== null ? { Delete: () => textWeg(gewaehlt), Backspace: () => textWeg(gewaehlt) } : {}),
+        ...(dieMarke ? { Delete: () => markeWeg(dieMarke), Backspace: () => markeWeg(dieMarke) } : {}),
         ArrowRight: () => gehe(seite + 1),
         PageDown: () => gehe(seite + 1),
         ArrowLeft: () => gehe(seite - 1),
@@ -386,6 +482,62 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
     window.addEventListener("keydown", taste, true);
     return () => window.removeEventListener("keydown", taste, true);
   });
+
+  useEffect(() => {
+    const taste = (e: KeyboardEvent) => e.key === "Alt" && setAlt(e.type === "keydown");
+    const aus = () => setAlt(false);
+    window.addEventListener("keydown", taste, true);
+    window.addEventListener("keyup", taste, true);
+    window.addEventListener("blur", aus);
+    return () => {
+      window.removeEventListener("keydown", taste, true);
+      window.removeEventListener("keyup", taste, true);
+      window.removeEventListener("blur", aus);
+    };
+  }, []);
+
+  // Markierung anklicken und ziehen (ohne Werkzeug) oder mit Alt eine Kopie davon wegziehen
+  const markeAb = (e: PointerEvent) => {
+    const t = e.target as HTMLElement;
+    if (!bild || e.button > 0 || markenZug.current || aktiv.current !== null || t.closest(".buch-text, button")) return;
+    if (werkzeug && !e.altKey) return setMarke(null);
+    const [x, y] = punkt(e);
+    const aufWahl = !!t.closest(".buch-marke");
+    const von = aufWahl ? dieMarke : hier.filter((n): n is Marke => n.art !== "text" && getroffen(n, x, y, 0.012, seitenMass)).pop();
+    if (!von) return setMarke(null);
+    e.stopPropagation();
+    if (e.pointerType === "mouse") e.preventDefault();
+    if (gewaehlt !== null) waehlen(null);
+    seitenFeld.current!.setPointerCapture(e.pointerId);
+    // mit dem Finger erst antippen, dann ziehen: sonst ließe sich die Seite dort nicht schieben
+    markenZug.current = { zeiger: e.pointerId, x: e.clientX, y: e.clientY, von, jetzt: von, kopie: e.altKey, bewegt: false, fest: e.pointerType === "touch" && !aufWahl };
+  };
+  const markeZieht = (e: PointerEvent) => {
+    if (bild && e.pointerType === "mouse") maus.current = punkt(e);
+    const z = markenZug.current;
+    if (!z || !bild || z.zeiger !== e.pointerId || z.fest) return;
+    const [dx, dy] = [e.clientX - z.x, e.clientY - z.y];
+    let da = heft.jetzt[blattNr] ?? [];
+    if (!z.bewegt) {
+      if (Math.hypot(dx, dy) < 5) return;
+      z.bewegt = true;
+      merken();
+      if (z.kopie) {
+        z.jetzt = { ...z.von };
+        da = [...da, z.jetzt];
+      }
+    }
+    const n = verschoben(z.von, dx / bild.b, dy / bild.h, seitenMass);
+    setzen(da.map((m) => (m === z.jetzt ? n : m)), true);
+    z.jetzt = n;
+    setMarke(n);
+  };
+  const markeAuf = (e: PointerEvent) => {
+    const z = markenZug.current;
+    if (!z || z.zeiger !== e.pointerId) return;
+    markenZug.current = null;
+    if (!z.bewegt && e.type === "pointerup") setMarke(z.von);
+  };
 
   const punkt = (e: PointerEvent): [number, number] => {
     const r = folie.current!.getBoundingClientRect();
@@ -415,6 +567,7 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
       else neuerText.current = [x, y];
       return;
     }
+    if (gewaehlt !== null) waehlen(null);
     aktiv.current = e.pointerId;
     folie.current!.setPointerCapture(e.pointerId);
     zug.current = {};
@@ -432,7 +585,7 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
     const o = neuerText.current;
     neuerText.current = null;
     if (!o || !bild) return;
-    const id = Date.now();
+    const id = neueId();
     // sofort zeichnen, damit am iPad die Tastatur aufgeht
     flushSync(() => {
       setzen([...hier, { art: "text", id, farbe: farben.text, x: o[0], y: Math.max(0, o[1] - (groesse * bild.b) / bild.h / 2), groesse, text: "" }]);
@@ -457,6 +610,7 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
   };
   const waehle = (w: Werkzeug) => {
     waehlen(null);
+    setMarke(null);
     setWerkzeug(werkzeug === w ? null : w);
   };
   const texte = hier.flatMap((n) => (n.art === "text" ? [n] : []));
@@ -473,7 +627,7 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
     if (dieser) textAendern({ ...dieser, farbe: f });
   };
   // die zweite Leiste bleibt nach dem ersten Werkzeug stehen, sonst springt die Seite bei jedem Wechsel
-  if (werkzeug || dieser) optionen.current = true;
+  if (werkzeug || dieser || dieMarke) optionen.current = true;
   const Knopf = (p: { text: string; titel: string; an?: boolean; aus?: boolean; tun: () => void }) => (
     <button type="button" class={"knopf klein-knopf" + (p.an ? " an" : "")} title={p.titel} aria-label={p.titel} aria-pressed={p.an} disabled={p.aus} onClick={p.tun}>{p.text}</button>
   );
@@ -543,20 +697,22 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
           )}
           <span class="leise klein">
             {farbArt === "text"
-              ? dieser ? "Ziehen verschiebt, nochmals anklicken schreibt weiter." : "Klicke dorthin, wo der Text stehen soll."
+              ? dieser ? "Ziehen verschiebt, Alt + Ziehen kopiert, nochmals anklicken schreibt weiter." : "Klicke dorthin, wo der Text stehen soll."
               : textModus && woerter?.length === 0 ? "Auf dieser Seite ist kein Text erkannt. Nimm „Frei“."
               : textModus ? "Über die Wörter ziehen."
               : werkzeug === "radierer" ? "Über Markierungen wischen oder Text anklicken."
-              : werkzeug ? "" : "Wischen oder Pfeile blättern. Einen Text anklicken, um ihn zu ändern."}
+              : werkzeug ? ""
+              : dieMarke ? "Ziehen verschiebt, Alt + Ziehen kopiert, Entf löscht."
+              : "Scrollen, Wischen oder Pfeile blättern. Text oder Markierung anklicken, um sie zu ändern oder zu kopieren."}
           </span>
           {werkzeug === "radierer" && <Knopf text="Seite leeren" titel="Alle Markierungen und Texte auf dieser Seite entfernen" aus={!hier.length} tun={() => { setGewaehlt(null); setzen([]); }} />}
         </div>
       )}
       <div
         class="buch-buehne"
-        onPointerDown={(e) => { if (e.target === e.currentTarget) waehlen(null); }}
+        onPointerDown={(e) => { if (e.target === e.currentTarget) { waehlen(null); setMarke(null); } }}
         ref={buehne}
-        onTouchStart={(e) => { wisch.current = !werkzeug && e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }}
+        onTouchStart={(e) => { wisch.current = !werkzeug && e.touches.length === 1 && !(e.target as HTMLElement).closest(".buch-marke") ? [e.touches[0].clientX, e.touches[0].clientY] : null; }}
         onTouchEnd={(e) => {
           const w = wisch.current;
           wisch.current = null;
@@ -571,15 +727,17 @@ export function Buchansicht({ titel, inhalt, fehler: ladeFehler, adresse, start,
         ) : !doc ? (
           <p class="buch-hinweis">Das Buch wird geladen … Beim ersten Mal kann das etwas dauern.</p>
         ) : null}
-        <div class="buch-blatt" ref={seitenFeld} hidden={!bild || !!fehler} style={bild ? { width: `${bild.b}px`, height: `${bild.h}px` } : undefined}>
+        <div class={"buch-blatt" + (alt ? " kopiert" : "")} ref={seitenFeld} onPointerDownCapture={markeAb} onPointerMove={markeZieht} onPointerUp={markeAuf} onPointerCancel={markeAuf} hidden={!bild || !!fehler} style={bild ? { width: `${bild.b}px`, height: `${bild.h}px` } : undefined}>
           <canvas ref={blatt} />
           <canvas ref={markerFolie} class="buch-folie marker" />
           <canvas ref={folie} class={"buch-folie" + (werkzeug || gewaehlt !== null ? " malt" : "") + (textModus ? " textwahl" : werkzeug === "text" ? " schreiben" : werkzeug ? "" : " nur")} onPointerDown={ab} onPointerMove={weiter} onPointerUp={auf} onPointerCancel={auf} onClick={textSetzen} />
           {bild && texte.map((n) => (
             <BuchTextfeld key={n.id} n={n} breite={bild.b} hoehe={bild.h} gewaehlt={gewaehlt === n.id}
-              gesperrt={werkzeug === "marker" || werkzeug === "stift"} radieren={werkzeug === "radierer"}
-              waehlen={waehlen} aendern={textAendern} merken={merken} weg={() => textWeg(n.id)} />
+              gesperrt={!alt && (werkzeug === "marker" || werkzeug === "stift")} radieren={werkzeug === "radierer"}
+              waehlen={waehlen} aendern={textAendern} merken={merken} weg={() => textWeg(n.id)} verdoppeln={() => verdoppeln(n)}
+              kopieLassen={(t) => setzen([kopieVon(t), ...(heft.jetzt[blattNr] ?? [])], true)} />
           ))}
+          {bild && dieMarke && <MarkenRahmen k={umriss(dieMarke, seitenMass)} weg={() => markeWeg(dieMarke)} verdoppeln={() => verdoppeln(dieMarke)} />}
         </div>
       </div>
     </div>
