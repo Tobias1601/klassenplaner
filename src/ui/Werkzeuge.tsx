@@ -12,6 +12,7 @@ import { istWerkzeug, neuesteVersionen, werkzeugName } from "../daten/werkzeuge"
 import type { DateiEintrag } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
 import { DateiWahl } from "./DateiWahl";
+import { namensradOeffnen } from "./namensrad";
 import { lernwoerterDerWoche } from "./Wochenplan";
 import { aktuelleLernwoerter, useLernwoerter } from "./wortDatei";
 
@@ -98,7 +99,6 @@ export function Werkzeuge({ gross = false }: { gross?: boolean }) {
   const [dateien, setDateien] = useState<DateiEintrag[] | null>(null);
   const [bereit, setBereit] = useState<Record<string, boolean>>({});
   const [fehler, setFehler] = useState("");
-  const [schriftZahl, setSchriftZahl] = useState(SCHRIFTEN.size);
 
   const einlesen = async () => {
     const s = speicher.value;
@@ -116,7 +116,7 @@ export function Werkzeuge({ gross = false }: { gross?: boolean }) {
         ...alle.filter((e) => !e.ordner && istSchrift(e.name)),
         ...(await Promise.all(schriftOrdner.map((o) => s.dateienIn({ driveId: o.driveId, id: o.id, name: o.name }).catch(() => [])))).flat().filter((e) => !e.ordner && istSchrift(e.name)),
       ];
-      void Promise.all(schriften.map((e) => schriftLaden(e).catch(() => undefined))).then(() => setSchriftZahl(SCHRIFTEN.size));
+      void Promise.all(schriften.map((e) => schriftLaden(e).catch(() => undefined)));
       setDateien(d);
       kanalOeffnen();
       for (const e of d) {
@@ -154,6 +154,9 @@ export function Werkzeuge({ gross = false }: { gross?: boolean }) {
           <button type="button" class="knopf klein-knopf leise-knopf" title="Ordner neu einlesen" onClick={() => void einlesen()}>↻</button>
         )}
       </div>
+      <div class="kacheln werkzeug-eigene">
+        <a class="kachel" href="#" title="Glücksrad mit den Namen der Klasse" onClick={(e) => (e.preventDefault(), namensradOeffnen())}>Namensrad</a>
+      </div>
       {!ort ? (
         <>
           <p class="leise klein">Wähle einmal den Ordner mit euren HTML-Werkzeugen (Timer, Heft-Editor …). Neue HTML-Dateien darin erscheinen hier von selbst.</p>
@@ -177,11 +180,6 @@ export function Werkzeuge({ gross = false }: { gross?: boolean }) {
         </div>
       )}
       {ort && dateien && dateien.length > 0 && fehler && <p class="leise klein">{fehler}</p>}
-      {ort && schriftZahl > 0 && (
-        <p class="leise klein" title={[...SCHRIFTEN.values()].map((x) => x.familie).join(", ")}>
-          {schriftZahl} {schriftZahl === 1 ? "Schrift" : "Schriften"} aus dem Ordner – die Werkzeuge haben sie ohne Installation.
-        </p>
-      )}
       {ort && (
         <button type="button" class="knopf klein-knopf leise-knopf" title={`Werkzeug-Ordner: ${ort.name}`} onClick={() => setWaehlen(true)}>
           anderer Ordner …

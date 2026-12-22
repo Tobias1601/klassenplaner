@@ -114,7 +114,7 @@ export function Aufraeumen() {
     { name: "Beobachtungen", datei: "lernbegleitung", tabelle: "Beobachtungen", zeilen: beob.filter((z) => vor(z.Datum)) },
     { name: "Hausübungs-Einträge", datei: "lernbegleitung", tabelle: "Hausuebung", zeilen: hue.filter((z) => vor(z.Datum)) },
     { name: "Notizen", datei: "lernbegleitung", tabelle: "Notizen", zeilen: notizen.filter((z) => vor(z.Datum)) },
-    { name: "Ämter-Einträge", datei: "organisation", tabelle: "Dienste", zeilen: dienste.filter((z) => vor(montagDerSW(Number(z.SW)))) },
+    { name: "Dienst-Einträge", datei: "organisation", tabelle: "Dienste", zeilen: dienste.filter((z) => vor(montagDerSW(Number(z.SW)))) },
   ];
   const summe = gruppen.reduce((s, g) => s + g.zeilen.length, 0);
 

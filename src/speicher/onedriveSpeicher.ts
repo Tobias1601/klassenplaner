@@ -347,21 +347,29 @@ export class OneDriveSpeicher implements Speicher {
     return sortiert(liste(alle));
   }
 
-  async klassenOrdner(): Promise<DateiEintrag> {
-    const d = await this.sicher();
-    const daten = await this.g.json<DriveItem>(d.adresse(""));
-    const oben = daten.parentReference?.id;
-    if (oben) {
-      try {
-        const x = await this.g.json<DriveItem>(d.elementAdresse(oben));
-        const e = x.root ? null : eintrag(x);
-        if (e) return e;
-      } catch (e) {
-        // nur der Datenordner ist freigegeben
-        if (!(e instanceof GraphFehler && (e.status === 403 || e.status === 404))) throw e;
-      }
+  /** Ordner über einem Element; null = oberster Ordner oder nicht freigegeben */
+  private async darueber(e: DriveItem): Promise<DriveItem | null> {
+    const id = e.parentReference?.id;
+    if (!id) return null;
+    try {
+      const x = await this.g.json<DriveItem>((await this.sicher()).elementAdresse(id));
+      return x.root ? null : x;
+    } catch (f) {
+      if (f instanceof GraphFehler && (f.status === 403 || f.status === 404)) return null;
+      throw f;
     }
-    return eintrag(daten)!;
+  }
+
+  async klassenPfad(): Promise<DateiEintrag[]> {
+    const daten = await this.g.json<DriveItem>((await this.sicher()).adresse(""));
+    const klasse = await this.darueber(daten);
+    if (!klasse) return [eintrag(daten)!];
+    return liste([await this.darueber(klasse), klasse].filter((x): x is DriveItem => !!x));
+  }
+
+  async klassenOrdner(): Promise<DateiEintrag> {
+    const daten = await this.g.json<DriveItem>((await this.sicher()).adresse(""));
+    return eintrag((await this.darueber(daten)) ?? daten)!;
   }
 
   async dateienSuchen(text: string): Promise<DateiEintrag[]> {

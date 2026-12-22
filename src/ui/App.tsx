@@ -33,9 +33,9 @@ import { Seite } from "./gemeinsam";
 
 /** Menü in drei Gruppen */
 const GRUPPEN: [string, [string, string][]][] = [
-  ["Unterricht", [["heute", "Heute"], ["woche", "Woche"], ["jahr", "Jahresplan"], ["werkzeuge", "Werkzeuge"], ["schnell", "Links"]]],
-  ["Kinder", [["beobachtungen", "Beobachtungen"], ["hausuebung", "Hausübung"], ["leistungen", "Leistungen"], ["kind", "Kinder"], ["sitzplan", "Sitzplan"], ["aemter", "Ämter"], ["zeugnis", "Zeugnis"]]],
-  ["Organisation", [["aufgaben", "Aufgaben"], ["einstellungen", "Einstellungen"]]],
+  ["Unterricht", [["heute", "Heute"], ["woche", "Woche"], ["jahr", "Jahresplan"], ["werkzeuge", "Werkzeuge"], ["schnell", "Links"], ["aufgaben", "Aufgaben"]]],
+  ["Kinder", [["beobachtungen", "Beobachtungen"], ["hausuebung", "Hausübung"], ["leistungen", "Leistungen"], ["kind", "Kinder"], ["sitzplan", "Sitzplan"], ["aemter", "Dienste"], ["zeugnis", "Zeugnis"]]],
+  ["Organisation", [["einstellungen", "Einstellungen"]]],
 ];
 const NAV = GRUPPEN.flatMap(([, l]) => l);
 

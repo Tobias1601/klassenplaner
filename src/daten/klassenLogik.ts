@@ -1,5 +1,5 @@
 /**
- * Reine Logik für Beobachtungs-Lücken, Ämter, Sitzplan-Regeln, Zufallsplan und Gruppen.
+ * Reine Logik für Beobachtungs-Lücken, Dienste, Sitzplan-Regeln, Zufallsplan und Gruppen.
  * Arbeitet nur mit Kürzeln (K01 …), nie mit Namen.
  */
 
@@ -41,7 +41,7 @@ export const teile = (s: unknown): string[] =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-// ---------------------------------------------------------------- Ämter
+// ---------------------------------------------------------------- Dienste (Tabelle „Aemter“)
 
 export interface Amt {
   id: string;
@@ -56,43 +56,98 @@ export interface Dienst {
   kinder: string[];
 }
 
+/** Regeln, nach denen zwei Kinder nicht zusammen sein sollen (gleicher Tisch oder nebeneinander) – sie teilen auch keinen Dienst. */
+const nichtZusammen = (regeln: Regel[]): Set<string> =>
+  new Set(regeln.filter((r) => r.art !== "tisch").flatMap((r) => r.kinder.flatMap((a, i) => r.kinder.slice(i + 1).map((b) => paarSchluessel(a, b)))));
+
+/** Paare, die trotz Regel denselben Dienst haben */
+export function dienstVerstoesse(kinder: string[], regeln: Regel[]): [string, string][] {
+  const p = nichtZusammen(regeln);
+  return kinder.flatMap((a, i) => kinder.slice(i + 1).filter((b) => p.has(paarSchluessel(a, b))).map((b): [string, string] => [a, b]));
+}
+
+/** Wie oft hatte jedes Kind jeden Dienst? Kind → Dienst-ID → Anzahl */
+export function dienstZaehlung(verlauf: Dienst[]): Map<string, Map<string, number>> {
+  const m = new Map<string, Map<string, number>>();
+  for (const d of verlauf) for (const k of d.kinder) {
+    if (!m.has(k)) m.set(k, new Map());
+    m.get(k)!.set(d.amtId, (m.get(k)!.get(d.amtId) ?? 0) + 1);
+  }
+  return m;
+}
+
 /**
- * Verteilt die Ämter für eine Woche: Wer bisher am seltensten (und am längsten nicht) dran war, kommt zuerst.
- * Niemand bekommt zwei Ämter, solange genug Kinder da sind; niemand dasselbe Amt wie in der Vorwoche, wenn es anders geht.
+ * Verteilt die Dienste einer Woche zufällig, aber fair. Der Reihe nach wichtig:
+ * Ausnahmen und Sitzplan-Regeln (nicht zusammen) → niemand hat zwei Dienste → alle gleich oft dran →
+ * erst Dienste, die ein Kind noch nicht (oder am seltensten) hatte → nicht derselbe Dienst wie letzte Woche.
  */
-export function aemterVerteilen(aemter: Amt[], kinder: string[], verlauf: Dienst[], sw: number): { amtId: string; kinder: string[] }[] {
+export function aemterVerteilen(
+  aemter: Amt[],
+  kinder: string[],
+  verlauf: Dienst[],
+  sw: number,
+  regeln: Regel[] = [],
+  zufall: () => number = Math.random,
+): { amtId: string; kinder: string[] }[] {
   const frueher = verlauf.filter((d) => d.sw < sw);
-  const anzahl = new Map<string, number>();
-  const zuletzt = new Map<string, number>();
-  const amtVorwoche = new Map<string, Set<string>>();
   const letzteSw = Math.max(0, ...frueher.map((d) => d.sw));
-  for (const d of frueher) {
-    for (const k of d.kinder) {
-      anzahl.set(k, (anzahl.get(k) ?? 0) + 1);
-      zuletzt.set(k, Math.max(zuletzt.get(k) ?? 0, d.sw));
-      if (d.sw === letzteSw) {
-        if (!amtVorwoche.has(d.amtId)) amtVorwoche.set(d.amtId, new Set());
-        amtVorwoche.get(d.amtId)!.add(k);
+  const zahl = dienstZaehlung(frueher);
+  // nur Dienste zählen, die es noch gibt
+  const ids = new Set(aemter.map((a) => a.id));
+  const summe = (k: string) => [...(zahl.get(k) ?? [])].reduce((n, [id, x]) => n + (ids.has(id) ? x : 0), 0);
+  const gesamt = new Map(kinder.map((k) => [k, summe(k)]));
+  const wenigste = Math.min(...gesamt.values());
+  const vorwoche = new Set(frueher.filter((d) => d.sw === letzteSw).flatMap((d) => d.kinder.map((k) => `${d.amtId}#${k}`)));
+  const getrennt = nichtZusammen(regeln);
+  const plaetze = aemter.flatMap((a) => {
+    const erlaubt = kinder.filter((k) => !a.ohne.includes(k));
+    return Array.from({ length: Math.min(erlaubt.length, Math.max(0, a.anzahl)) }, () => ({ id: a.id, erlaubt }));
+  });
+  const n = plaetze.length;
+  if (!n) return aemter.map((a) => ({ amtId: a.id, kinder: [] }));
+
+  const einzel = plaetze.map(
+    (p) =>
+      new Map(p.erlaubt.map((k) => [k, 100 * ((gesamt.get(k) ?? 0) - wenigste) + 60 * (zahl.get(k)?.get(p.id) ?? 0) + (vorwoche.has(`${p.id}#${k}`) ? 40 : 0)])),
+  );
+  const kosten = (w: string[]) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      s += einzel[i].get(w[i]) ?? 1e7;
+      for (let j = i + 1; j < n; j++) {
+        const gleich = plaetze[i].id === plaetze[j].id;
+        if (w[i] === w[j]) s += gleich ? 1e7 : 1e4;
+        else if (gleich && getrennt.has(paarSchluessel(w[i], w[j]))) s += 1e5;
       }
     }
+    return s;
+  };
+  const eins = <T,>(l: T[]) => l[Math.floor(zufall() * l.length)];
+  let bestes: string[] = [];
+  let beste = Infinity;
+  for (let anlauf = 0; anlauf < 8; anlauf++) {
+    const w = plaetze.map((p) => eins(p.erlaubt));
+    let jetzt = kosten(w);
+    let temp = 100;
+    for (let schritt = 0; schritt < 2500; schritt++) {
+      const a = Math.floor(zufall() * n), b = Math.floor(zufall() * n);
+      const altA = w[a], altB = w[b];
+      if (a !== b && zufall() < 0.4) [w[a], w[b]] = [altB, altA];
+      else w[a] = eins(plaetze[a].erlaubt);
+      const neu = kosten(w);
+      if (neu <= jetzt || zufall() < Math.exp((jetzt - neu) / temp)) jetzt = neu;
+      else {
+        w[b] = altB;
+        w[a] = altA;
+      }
+      temp = Math.max(0.5, temp * 0.997);
+    }
+    if (jetzt < beste) {
+      beste = jetzt;
+      bestes = [...w];
+    }
   }
-  const vergeben = new Set<string>();
-  const reihe = (amt: Amt) =>
-    kinder
-      .filter((k) => !amt.ohne.includes(k))
-      .sort(
-        (a, b) =>
-          Number(vergeben.has(a)) - Number(vergeben.has(b)) ||
-          Number(amtVorwoche.get(amt.id)?.has(a) ?? false) - Number(amtVorwoche.get(amt.id)?.has(b) ?? false) ||
-          (anzahl.get(a) ?? 0) - (anzahl.get(b) ?? 0) ||
-          (zuletzt.get(a) ?? 0) - (zuletzt.get(b) ?? 0) ||
-          a.localeCompare(b, "de", { numeric: true }),
-      );
-  return aemter.map((amt) => {
-    const wahl = reihe(amt).slice(0, Math.max(0, amt.anzahl));
-    wahl.forEach((k) => vergeben.add(k));
-    return { amtId: amt.id, kinder: wahl };
-  });
+  return aemter.map((a) => ({ amtId: a.id, kinder: [...new Set(bestes.filter((_, i) => plaetze[i].id === a.id))] }));
 }
 
 // ---------------------------------------------------------------- Sitzplan

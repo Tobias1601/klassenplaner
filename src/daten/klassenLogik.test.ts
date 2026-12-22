@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aemterVerteilen, beobachtungsLuecken, gruppenBilden, nachbarPaare, zufallsPlan, type Belegung, type Sitz } from "./klassenLogik";
+import { aemterVerteilen, dienstVerstoesse, dienstZaehlung, beobachtungsLuecken, gruppenBilden, nachbarPaare, zufallsPlan, type Belegung, type Sitz } from "./klassenLogik";
 
 /** fester Zufall, damit die Tests immer gleich laufen */
 function zufall(seed = 7) {
@@ -31,22 +31,39 @@ describe("Ämter", () => {
     { id: "blumen", anzahl: 1, ohne: ["K01"] },
   ];
   it("verteilt ohne Doppelungen und beachtet Ausnahmen", () => {
-    const w = aemterVerteilen(aemter, K(6), [], 1);
-    expect(w[0].kinder).toEqual(["K01", "K02"]);
-    expect(w[1].kinder).toEqual(["K03"]);
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = aemterVerteilen(aemter, K(6), [], 1, [], zufall(seed));
+      expect(w.map((x) => x.kinder.length)).toEqual([2, 1]);
+      expect(new Set(w.flatMap((x) => x.kinder)).size).toBe(3);
+      expect(w[1].kinder).not.toContain("K01");
+    }
   });
-  it("rotiert: wer schon dran war, kommt später", () => {
-    const verlauf = [
-      { sw: 1, amtId: "tafel", kinder: ["K01", "K02"] },
-      { sw: 1, amtId: "blumen", kinder: ["K03"] },
+  it("ist zufällig, nicht alphabetisch", () => {
+    const wer = new Set(Array.from({ length: 12 }, (_, i) => aemterVerteilen(aemter, K(21), [], 1, [], zufall(i + 1))[0].kinder.join()));
+    expect(wer.size).toBeGreaterThan(6);
+  });
+  it("wer schon dran war, kommt später", () => {
+    const verlauf = [{ sw: 1, amtId: "tafel", kinder: ["K01", "K02"] }, { sw: 1, amtId: "blumen", kinder: ["K03"] }];
+    const w = aemterVerteilen(aemter, K(6), verlauf, 2, [], zufall());
+    expect(w.flatMap((x) => x.kinder).sort()).toEqual(["K04", "K05", "K06"]);
+  });
+  it("übers Schuljahr: Sitzplan-Regeln halten, alle gleich oft, jedes Kind macht jeden Dienst", () => {
+    const vier = [["a", 2], ["b", 2], ["c", 1], ["d", 2]].map(([id, anzahl]) => ({ id: String(id), anzahl: Number(anzahl), ohne: [] }));
+    const regeln = [
+      { art: "gruppe" as const, kinder: ["K01", "K02"], gruppen: [] },
+      { art: "nachbar" as const, kinder: ["K03", "K02"], gruppen: [] },
     ];
-    const w = aemterVerteilen(aemter, K(6), verlauf, 2);
-    expect(w[0].kinder).toEqual(["K04", "K05"]);
-    expect(w[1].kinder).toEqual(["K06"]);
-    // nach einer Runde geht es von vorne los
-    const w3 = aemterVerteilen(aemter, K(6), [...verlauf, ...w.map((x) => ({ sw: 2, ...x }))], 3);
-    expect(new Set(w3.flatMap((x) => x.kinder)).size).toBe(3);
-    expect(w3[1].kinder).not.toContain("K01");
+    const verlauf: { sw: number; amtId: string; kinder: string[] }[] = [];
+    const z = zufall(3);
+    for (let sw = 1; sw <= 30; sw++) verlauf.push(...aemterVerteilen(vier, K(21), verlauf, sw, regeln, z).map((x) => ({ sw, ...x })));
+    expect(verlauf.flatMap((d) => dienstVerstoesse(d.kinder, regeln))).toEqual([]);
+    const zahl = dienstZaehlung(verlauf);
+    expect([...zahl.values()].map((m) => [...m.values()].reduce((a, b) => a + b)).every((n) => n === 10)).toBe(true);
+    // 30 Wochen × 1 Kind reichen für Dienst „c“ bei 21 Kindern genau einmal rundum
+    expect([...zahl.values()].every((m) => m.size === 4)).toBe(true);
+  });
+  it("auch mit wenigen Kindern vollständig", () => {
+    expect(aemterVerteilen(aemter, ["K01", "K02"], [], 1, [], zufall()).map((x) => x.kinder.length)).toEqual([2, 1]);
   });
 });
 

@@ -1,4 +1,4 @@
-/** „Links“: oft gebrauchte Dateien und Seiten (Tabelle „Schnellzugriff“), nach Spalte gruppiert. */
+/** „Links“: Klassenordner, Schulbücher und angeheftete Links (Tabelle „Schnellzugriff“, Spalte „OneDrive …“). */
 import { useState } from "preact/hooks";
 import { dateiArt, odAdresse } from "../../daten/links";
 import type { Zeile } from "../../daten/schema";
@@ -6,10 +6,15 @@ import { loeschen, neu, schuetzen, useTabelle } from "../../daten/store";
 import type { DateiEintrag } from "../../speicher/speicher";
 import { DateiWahl } from "../DateiWahl";
 import { OrdnerKarte } from "../OrdnerKarte";
+import { SchulbuchKarte } from "../SchulbuchKarte";
 import { appAdresse, Laden, odOeffnen, Seite, Txt } from "../gemeinsam";
 import { nichtWiederImportieren } from "../importMerken";
 import { link } from "../route";
 import { Symbol } from "../symbole";
+
+/** Nur diese Gruppe wird gezeigt; ältere Einträge (Deutsch, Mathematik …) stehen nur noch unter „Bearbeiten“. */
+const GRUPPE = "OneDrive / AES";
+const sichtbar = (s: Zeile) => /^OneDrive/i.test(String(s.Spalte ?? ""));
 
 export function Links() {
   const alle = useTabelle("einstellungen", "Schnellzugriff");
@@ -18,16 +23,17 @@ export function Links() {
   if (!alle) return <Laden />;
   const gruppen = new Map<string, Zeile[]>();
   for (const s of [...alle].sort((a, b) => String(a.Spalte ?? "").localeCompare(String(b.Spalte ?? ""), "de") || Number(a.Reihenfolge) - Number(b.Reihenfolge))) {
-    const g = String(s.Spalte || "Sonstiges");
+    if (!sichtbar(s) && !bearbeiten) continue;
+    const g = sichtbar(s) ? String(s.Spalte) : "Ausgeblendet";
     gruppen.set(g, [...(gruppen.get(g) ?? []), s]);
   }
 
   const anheften = async (titel: string, url: string, e?: DateiEintrag) => {
     setWaehlen(false);
     if (e?.driveId) url = odAdresse(e);
-    const reihe = Math.max(0, ...alle.filter((s) => s.Spalte === "Dateien").map((s) => Number(s.Reihenfolge) || 0)) + 1;
+    const reihe = Math.max(0, ...alle.filter((s) => s.Spalte === GRUPPE).map((s) => Number(s.Reihenfolge) || 0)) + 1;
     await neu("einstellungen", "Schnellzugriff", [
-      { Spalte: "Dateien", Titel: schuetzen(titel.replace(/\.\w{2,5}$/, "")), ZielTyp: "Datei", Ziel: url, Reihenfolge: reihe },
+      { Spalte: GRUPPE, Titel: schuetzen(titel.replace(/\.\w{2,5}$/, "")), ZielTyp: "Datei", Ziel: url, Reihenfolge: reihe },
     ]).catch(() => undefined);
   };
 
@@ -45,7 +51,8 @@ export function Links() {
         </>
       }
     >
-      {!alle.length && <p class="leise">Hefte hier Dateien und Seiten an, die du oft brauchst.</p>}
+      <OrdnerKarte />
+      <SchulbuchKarte />
       <div class="links-gruppen">
         {[...gruppen].map(([name, zeilen]) => (
           <section key={name} class="karte schnell-leiste">
@@ -74,7 +81,6 @@ export function Links() {
           </section>
         ))}
       </div>
-      <OrdnerKarte />
       {waehlen && <DateiWahl onWahl={(t, u, e) => void anheften(t, u, e)} schliessen={() => setWaehlen(false)} />}
     </Seite>
   );

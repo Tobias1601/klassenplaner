@@ -863,6 +863,26 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
 .lw-zeile.lesen { align-items: baseline; padding: 0.15rem 0; }
 .lw-quelle { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
 .lw-quelle:empty { display: none; }
-.ordner-karte { margin-top: 1rem; }
+
 .ordner-karte.ziehen { outline: 2px dashed var(--akzent); }
 .ordner-karte a.datei-zeile { color: inherit; text-decoration: none; }
+/* Schulbücher, Heute-Karten, Planung */
+.buch-gruppe { display: flex; flex-direction: column; gap: 0.35rem; }
+.buch-gruppe + .buch-gruppe { margin-top: 0.7rem; }
+.buch-punkt { width: 0.7rem; height: 0.7rem; border-radius: 50%; flex: none; }
+.ordner-karte + .schnell-leiste { margin: 1rem 0; }
+.ordner-karte .datei-liste { max-height: 22rem; }
+.werkzeug-eigene { margin-bottom: 0.7rem; }
+.karten-wahl { position: relative; }
+.karten-wahl summary { list-style: none; cursor: pointer; }
+.karten-wahl summary::-webkit-details-marker { display: none; }
+.karten-wahl-liste { position: absolute; right: 0; z-index: 20; margin-top: 0.3rem; padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 0.45rem; white-space: nowrap; font-size: 0.9rem; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); }
+.weiteres-fach { margin-top: 0.8rem; }
+.weiteres-fach summary { cursor: pointer; width: fit-content; }
+.weiteres-fach .chips { margin-top: 0.4rem; }
+.wp-zu { flex: none; }
+.dienst-uebersicht { margin: 1rem 0; }
+.dienst-uebersicht summary { cursor: pointer; }
+.tabelle-rahmen { overflow-x: auto; margin-top: 0.6rem; }
+.dienst-uebersicht table { border-collapse: collapse; font-size: 0.88rem; }
+.dienst-uebersicht th, .dienst-uebersicht td { text-align: left; padding: 0.25rem 0.8rem 0.25rem 0; border-bottom: 1px solid var(--linie); }

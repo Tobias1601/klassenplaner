@@ -44,6 +44,8 @@ export interface Speicher {
   dateienIn(ziel: OrdnerZiel): Promise<DateiEintrag[]>;
   /** Klassenordner = eine Ebene über dem Datenordner; ist der nicht erreichbar, der Datenordner selbst. */
   klassenOrdner(): Promise<DateiEintrag>;
+  /** Klassenordner mit dem gemeinsamen Ordner darüber (falls erreichbar): [darüber, Klasse] – weiter hinauf geht es nicht. */
+  klassenPfad(): Promise<DateiEintrag[]>;
   /** Suche über eigene und freigegebene Dateien. */
   dateienSuchen(text: string): Promise<DateiEintrag[]>;
   /**

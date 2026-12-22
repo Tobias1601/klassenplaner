@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Namensrad</title>
+<style>
+:root { color-scheme: light dark; --bg: #f4f5f8; --karte: #fff; --text: #1d2230; --leise: #667; --linie: #d8dbe4; --akzent: #3558d6; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14161c; --karte: #1e212a; --text: #edeff5; --leise: #9aa0b0; --linie: #343947; --akzent: #7f9bff; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+.seite { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 100vh; }
+.nur-rad .seite { grid-template-columns: 1fr; }
+.nur-rad aside { display: none; }
+main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8rem; padding: 1rem; position: relative; }
+#rad { width: min(88vh, 100%); aspect-ratio: 1; cursor: pointer; touch-action: manipulation; border: 0; background: none; padding: 0; border-radius: 50%; }
+#rad:focus-visible { outline: 3px solid var(--akzent); }
+canvas { width: 100%; height: 100%; display: block; }
+aside { background: var(--karte); border-left: 1px solid var(--linie); padding: 1rem; display: flex; flex-direction: column; gap: 0.7rem; max-height: 100vh; position: sticky; top: 0; }
+h1 { font-size: 1.05rem; margin: 0; }
+textarea { flex: 1; min-height: 220px; width: 100%; resize: none; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--linie); border-radius: 10px; padding: 0.7rem; }
+button.k { font: inherit; font-size: 0.92rem; color: inherit; background: transparent; border: 1px solid var(--linie); border-radius: 9px; padding: 0.4rem 0.75rem; cursor: pointer; }
+button.k:hover { border-color: var(--akzent); }
+button.h { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+@media (prefers-color-scheme: dark) { button.h { color: #10131b; } }
+.z { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.leise { color: var(--leise); font-size: 0.88rem; margin: 0; }
+label { font-size: 0.92rem; display: flex; gap: 0.45rem; align-items: center; }
+#gezogen { margin: 0; padding-left: 1.4rem; max-height: 9rem; overflow: auto; font-size: 0.92rem; }
+#ecke { position: absolute; top: 0.8rem; right: 0.8rem; }
+dialog { border: 0; border-radius: 18px; padding: 0; min-width: min(560px, 90vw); background: var(--karte); color: var(--text); box-shadow: 0 25px 80px rgba(0,0,0,.45); overflow: hidden; }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+#band { padding: 0.7rem 1.4rem; color: #fff; font-weight: 600; }
+#sieger { font-size: clamp(2.6rem, 9vw, 5rem); font-weight: 700; text-align: center; padding: 1.6rem 1.4rem; line-height: 1.1; overflow-wrap: anywhere; }
+dialog .z { justify-content: flex-end; padding: 0 1.2rem 1.2rem; }
+@media (max-width: 800px) { .seite { grid-template-columns: 1fr; } aside { position: static; border-left: 0; border-top: 1px solid var(--linie); max-height: none; } #rad { width: min(92vw, 70vh); } }
+</style>
+</head>
+<body>
+<div class="seite">
+  <main>
+    <button class="k" id="ecke" type="button">Liste ausblenden</button>
+    <button id="rad" type="button" aria-label="Rad drehen"><canvas id="c"></canvas></button>
+  </main>
+  <aside>
+    <h1>Namen <span class="leise" id="zahl"></span></h1>
+    <textarea id="liste" spellcheck="false" aria-label="Namen, einer pro Zeile" placeholder="Ein Name pro Zeile"></textarea>
+    <div class="z">
+      <button class="k" id="mischen" type="button">Mischen</button>
+      <button class="k" id="sortieren" type="button">A–Z</button>
+      <button class="k" id="alle" type="button">Alle Kinder</button>
+    </div>
+    <label><input type="checkbox" id="weg"> Gezogene gleich herausnehmen</label>
+    <label><input type="checkbox" id="ton" checked> Ton</label>
+    <div class="z" style="justify-content: space-between"><p class="leise">Schon gezogen</p><button class="k" id="leeren" type="button">Leeren</button></div>
+    <ol id="gezogen"></ol>
+    <p class="leise" id="hinweis">Änderungen gelten nur in diesem Fenster. Nichts wird gespeichert.</p>
+  </aside>
+</div>
+<dialog id="d">
+  <div id="band">Gezogen wurde …</div>
+  <div id="sieger"></div>
+  <div class="z"><button class="k" id="raus" type="button">Herausnehmen</button><button class="k h" id="zu" type="button">Weiter</button></div>
+</dialog>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var FARBEN = ["#3b6fe0", "#d64545", "#2f9e5b", "#e0a11b", "#8a55d0", "#1c9aa8", "#e0702a", "#c9468f"];
+  var klasse = [], namen = [], winkel = 0, dreht = false, sieger = -1, ruhe = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var c = $("c"), x = c.getContext("2d"), TAU = Math.PI * 2;
+
+  function zufall() { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+  function farbe(i) {
+    var n = namen.length, f = i % FARBEN.length;
+    // letztes Feld nie in der Farbe des ersten
+    if (i === n - 1 && n > 1 && f === 0) f = 3;
+    return FARBEN[f];
+  }
+  function lesen() {
+    namen = $("liste").value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+    $("zahl").textContent = "(" + namen.length + ")";
+    malen();
+  }
+  function setzen(l) { $("liste").value = l.join("\n"); lesen(); }
+
+  function malen() {
+    var g = c.clientWidth, p = devicePixelRatio || 1;
+    if (!g) return;
+    if (c.width !== Math.round(g * p)) c.width = c.height = Math.round(g * p);
+    x.setTransform(p, 0, 0, p, 0, 0);
+    x.clearRect(0, 0, g, g);
+    var m = g / 2, r = m * 0.94, n = namen.length, s = TAU / Math.max(1, n);
+    x.save(); x.translate(m, m); x.rotate(winkel);
+    if (!n) { x.beginPath(); x.arc(0, 0, r, 0, TAU); x.fillStyle = "#8888"; x.fill(); }
+    for (var i = 0; i < n; i++) {
+      x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, r, i * s, (i + 1) * s); x.closePath();
+      x.fillStyle = farbe(i); x.fill();
+      if (n > 1) { x.strokeStyle = "rgba(255,255,255,.55)"; x.lineWidth = 1; x.stroke(); }
+      x.save(); x.rotate((i + 0.5) * s);
+      var gr = Math.min(r * 0.13, n > 2 ? r * 0.85 * s * 0.62 : r * 0.13);
+      x.font = "600 " + gr + "px system-ui, sans-serif";
+      var platz = r * 0.7, b = x.measureText(namen[i]).width;
+      if (b > platz) x.font = "600 " + gr * platz / b + "px system-ui, sans-serif";
+      x.fillStyle = "#fff"; x.textAlign = "right"; x.textBaseline = "middle";
+      x.fillText(namen[i], r * 0.95, 0);
+      x.restore();
+    }
+    x.restore();
+    x.beginPath(); x.arc(m, m, r * 0.13, 0, TAU); x.fillStyle = "#fff"; x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 10; x.fill(); x.shadowBlur = 0;
+    if (!dreht && n) { x.fillStyle = "#333"; x.font = "600 " + r * 0.055 + "px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("Drehen", m, m); }
+    // Zeiger rechts
+    x.beginPath(); x.moveTo(m + r * 0.93, m); x.lineTo(g - 1, m - r * 0.055); x.lineTo(g - 1, m + r * 0.055); x.closePath();
+    x.fillStyle = getComputedStyle(document.body).color; x.fill();
+  }
+  function amZeiger() { var n = namen.length, w = ((-winkel % TAU) + TAU) % TAU; return Math.min(n - 1, Math.floor(w / (TAU / n))); }
+
+  var ac = null;
+  function klang(hz, dauer, laut) {
+    if (!$("ton").checked) return;
+    try {
+      ac = ac || new AudioContext();
+      var o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+      o.type = "triangle"; o.frequency.value = hz; v.gain.setValueAtTime(laut, t); v.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+      o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + dauer);
+    } catch (e) { /* ohne Ton */ }
+  }
+
+  function drehen() {
+    if (dreht || $("d").open || !namen.length) return;
+    dreht = true; $("liste").readOnly = true;
+    var n = namen.length, s = TAU / n, ziel = Math.floor(zufall() * n);
+    // irgendwo im gezogenen Feld anhalten, nicht genau am Rand
+    var ende = -(ziel + 0.08 + zufall() * 0.84) * s, start = winkel % TAU;
+    while (ende > start) ende -= TAU;
+    ende -= TAU * (ruhe ? 0 : 6);
+    var dauer = ruhe ? 300 : 5200, t0 = performance.now(), feld = -1;
+    (function schritt(t) {
+      var a = Math.min(1, Math.max(0, (t - t0) / dauer));
+      winkel = start + (ende - start) * (1 - Math.pow(1 - a, 4));
+      malen();
+      var f = amZeiger(); if (f !== feld) { feld = f; klang(900, 0.03, 0.06); }
+      if (a < 1) return requestAnimationFrame(schritt);
+      dreht = false; $("liste").readOnly = false; sieger = ziel; malen(); fertig();
+    })(t0);
+  }
+  function fertig() {
+    var name = namen[sieger];
+    $("sieger").textContent = name; $("band").style.background = farbe(sieger);
+    var li = document.createElement("li"); li.textContent = name; $("gezogen").appendChild(li); li.scrollIntoView({ block: "nearest" });
+    $("raus").hidden = $("weg").checked;
+    $("d").showModal(); $("zu").focus();
+    [523, 659, 784].forEach(function (h, i) { setTimeout(function () { klang(h, 0.35, 0.12); }, i * 130); });
+  }
+  function herausnehmen() { var l = namen.slice(); l.splice(sieger, 1); sieger = -1; setzen(l); }
+
+  $("rad").onclick = drehen;
+  $("liste").oninput = lesen;
+  $("mischen").onclick = function () { if (dreht) return; var l = namen.slice(); for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(zufall() * (i + 1)), t = l[i]; l[i] = l[j]; l[j] = t; } setzen(l); };
+  $("sortieren").onclick = function () { if (!dreht) setzen(namen.slice().sort(function (a, b) { return a.localeCompare(b, "de"); })); };
+  $("alle").onclick = function () { if (!dreht) setzen(klasse); };
+  $("leeren").onclick = function () { $("gezogen").textContent = ""; };
+  $("raus").onclick = function () { herausnehmen(); $("d").close(); };
+  $("zu").onclick = function () { $("d").close(); };
+  $("d").addEventListener("close", function () { if ($("weg").checked && sieger >= 0) herausnehmen(); sieger = -1; });
+  $("ecke").onclick = function () { var a = document.body.classList.toggle("nur-rad"); this.textContent = a ? "Liste zeigen" : "Liste ausblenden"; malen(); };
+  addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); drehen(); } });
+  new ResizeObserver(malen).observe(c);
+  lesen();
+
+  // Namen vom offenen Planer-Tab holen
+  var id = location.hash.slice(1);
+  $("alle").disabled = true;
+  if (id && typeof BroadcastChannel !== "undefined") {
+    var k = new BroadcastChannel("p4d-namensrad"), da = false;
+    k.onmessage = function (e) {
+      var d = e.data;
+      if (da || !d || d.id !== id || !Array.isArray(d.namen)) return;
+      da = true; klasse = d.namen.map(String); $("alle").disabled = false;
+      if (!namen.length) setzen(klasse);
+      k.close();
+    };
+    k.postMessage({ bereit: id });
+    setTimeout(function () { if (!da) $("hinweis").textContent = "Keine Verbindung zum Planer. Bitte das Namensrad dort neu öffnen oder Namen hier eintippen."; }, 2500);
+  }
+})();
+</script>
+</body>
+</html>

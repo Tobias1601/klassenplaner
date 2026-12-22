@@ -22,7 +22,7 @@ export function OrdnerKarte() {
 
   useEffect(() => {
     if (!s || beamer.value) return;
-    s.klassenOrdner().then((o) => setPfad([o])).catch((e) => setFehler(e instanceof Error ? e.message : String(e)));
+    s.klassenPfad().then(setPfad).catch((e) => setFehler(e instanceof Error ? e.message : String(e)));
   }, [s, beamer.value]);
   useEffect(() => {
     if (!s || !hier) return;

@@ -13,7 +13,20 @@ import { beobachtungsLuecken } from "../../daten/klassenLogik";
 import { einstellen, einstellung } from "../../ansicht";
 import { beamer, fuerMich } from "../../zustand";
 
+const KARTEN: [string, string][] = [
+  ["termine", "Termine & Geburtstage"],
+  ["hue", "Hausübung"],
+  ["dienste", "Dienste"],
+  ["planung", "Planungs-Check"],
+  ["nachschreiben", "Nachschreiben"],
+  ["luecken", "Länger nicht beobachtet"],
+];
+/** gilt, bis jemand selbst wählt */
+const AUS_STANDARD = ["termine", "planung", "nachschreiben"];
+
 export function Heute() {
+  const aus = einstellung<string[]>("heuteAus", AUS_STANDARD);
+  const zeigt = (k: string) => !aus.includes(k);
   const h = heute();
   const raster = useTabelle("einstellungen", "Stundenraster");
   const plan = useTabelle("einstellungen", "Stundenplan");
@@ -33,6 +46,18 @@ export function Heute() {
 
   return (
     <Seite
+      aktionen={
+        <details class="karten-wahl">
+          <summary class="knopf klein-knopf leise-knopf">Karten</summary>
+          <div class="karten-wahl-liste">
+            {KARTEN.filter(([k]) => !beamer.value || !["nachschreiben", "luecken"].includes(k)).map(([k, name]) => (
+              <label key={k}>
+                <input type="checkbox" checked={zeigt(k)} onChange={() => einstellen("heuteAus", zeigt(k) ? [...aus, k] : aus.filter((x) => x !== k))} /> {name}
+              </label>
+            ))}
+          </div>
+        </details>
+      }
       titel={
         <>
           {WOCHENTAGE_LANG[wt - 1]}, {kurz(h, true)}{" "}
@@ -84,7 +109,7 @@ export function Heute() {
           )}
         </section>
 
-        <section class="karte">
+        {zeigt("termine") && <section class="karte">
           <h2>Termine &amp; Geburtstage <span class="leise klein">· 2 Wochen, Fristen 5 Wochen</span></h2>
           {!termine ? (
             <Laden />
@@ -107,16 +132,16 @@ export function Heute() {
                 ))}
             </ul>
           )}
-        </section>
+        </section>}
 
         </div>
       </div>
       <div class="heute-unten">
-        <HueKarte />
-        <AemterKarte />
-        <PlanungsKarte />
-        <NachschreibKarte />
-        {!beamer.value && <LueckenKarte />}
+        {zeigt("hue") && <HueKarte />}
+        {zeigt("dienste") && <AemterKarte />}
+        {zeigt("planung") && <PlanungsKarte />}
+        {zeigt("nachschreiben") && <NachschreibKarte />}
+        {zeigt("luecken") && !beamer.value && <LueckenKarte />}
         <AufraeumHinweis />
       </div>
     </Seite>

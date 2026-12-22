@@ -73,6 +73,22 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
   const fachListe = [...new Set([...STANDARD_FAECHER, ...diese.map((z) => String(z.Fach)), ...extra])];
   const weitere = [...faecher.keys()].filter((f) => !fachListe.includes(f));
 
+  /** Fach (außer Deutsch/Mathematik) wieder aus der Woche nehmen; Eingetragenes erst nach Rückfrage löschen */
+  const fachWeg = async (fach: string) => {
+    const da = diese.filter((z) => String(z.Fach) === fach);
+    const name = String(faecher.get(fach)?.Name ?? fach);
+    if (da.some((z) => FELDER.some((f) => z[f])) && !window.confirm(`Alles, was für ${name} in SW ${sw} geplant ist, löschen?`)) return;
+    try {
+      await alsEinSchritt(`${name} aus SW ${sw} entfernt`, async () => {
+        for (const z of da) await loeschen("planer", "Wochenplan", z, true);
+      });
+      setExtra(extra.filter((x) => x !== fach));
+      setOffen(new Set([...offen].filter((x) => !x.startsWith(`${fach}|`))));
+    } catch {
+      /* Meldung aus dem Store */
+    }
+  };
+
   const ausVorwoche = async () => {
     // laufende Themen übernehmen (nur Thema 1–3, ohne Einführung und Aufgaben)
     const neue = vorige
@@ -93,19 +109,18 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
         <a class="knopf klein-knopf" href={link("kinderplan", sw)} title="Themen und Aufgaben als Blatt zum Abhaken für die Kinder">Für Kinder drucken</a>
         <AusSheet sw={sw} />
         <ChatEinfuegen sw={sw} />
-        {weitere.length > 0 && (
-          <select class="klein" value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) setExtra([...extra, v]); }} aria-label="Fach hinzufügen">
-            <option value="">+ Fach</option>
-            {weitere.map((f) => <option key={f} value={f}>{String(faecher.get(f)?.Name ?? f)}</option>)}
-          </select>
-        )}
       </div>
       <div class="wochenplan-faecher">
         {fachListe.map((fach) => {
           const farbe = fachFarbe(faecher.get(fach));
           return (
             <div key={fach} class="wochenplan-fach" style={{ "--fach": farbe || "var(--linie)" }}>
-              <h3>{String(faecher.get(fach)?.Name ?? fach)}</h3>
+              <div class="zeile zwischen">
+                <h3>{String(faecher.get(fach)?.Name ?? fach)}</h3>
+                {!STANDARD_FAECHER.includes(fach) && (
+                  <button type="button" class="knopf klein-knopf leise-knopf" title="Dieses Fach wieder aus der Woche nehmen" onClick={() => void fachWeg(fach)}>✕ entfernen</button>
+                )}
+              </div>
               <FachBuecher fach={fach} fachName={String(faecher.get(fach)?.Name ?? fach)} />
               <PeriodenVorschlaege sw={sw} fach={fach} diese={diese} />
               {TEILE.map((teil) => {
@@ -119,13 +134,29 @@ export function Wochenplan({ sw, stunden }: { sw: number; stunden: Zeile[] }) {
                     </button>
                   );
                 }
-                return <Block key={teil} sw={sw} fach={fach} teil={teil} z={z} stunden={stunden} />;
+                return (
+                  <Block key={teil} sw={sw} fach={fach} teil={teil} z={z} stunden={stunden}
+                    zu={!z && offen.has(schl) ? () => setOffen(new Set([...offen].filter((x) => x !== schl))) : undefined} />
+                );
               })}
               {fach === "D" && <Lernwoerter sw={sw} />}
             </div>
           );
         })}
       </div>
+      {weitere.length > 0 && (
+        <details class="weiteres-fach klein">
+          <summary class="leise">Weiteres Fach planen …</summary>
+          <div class="chips">
+            {weitere.map((f) => (
+              <button key={f} type="button" class="chip knopf-chip" onClick={(e) => {
+                setExtra([...extra, f]);
+                (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open");
+              }}>{String(faecher.get(f)?.Name ?? f)}</button>
+            ))}
+          </div>
+        </details>
+      )}
       <p class="leise klein">Wird beim Verlassen eines Feldes gespeichert – in 1_Übersicht.xlsx, Blatt „Wochenplan“. Einteilen: unter „Stunden“ ein Thema auf eine Stunde ziehen oder die Stunde antippen.</p>
     </section>
   );
@@ -182,7 +213,9 @@ function GenannteBuecher({ z }: { z: Zeile | null }) {
   return <>{[...texte].map(([text, b]) => <DateiLink key={text} titel={text} url={b.url} name={b.datei} />)}</>;
 }
 
-function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil: string; z: Zeile | null; stunden: Zeile[] }) {
+function Block({ sw, fach, teil, z, stunden, zu }: { sw: number; fach: string; teil: string; z: Zeile | null; stunden: Zeile[]; zu?: () => void }) {
+  // nur bei leeren, gerade geöffneten Teilen
+  const schliessen = zu && <button type="button" class="knopf klein-knopf leise-knopf wp-zu" title="Wieder zuklappen" aria-label={`${TEIL_NAME[teil]} wieder zuklappen`} onClick={zu}>✕</button>;
   const w = (f: string) => zumBearbeiten(String(z?.[f] ?? ""));
   const set = (f: string) => (t: string) => void feldSpeichern(sw, fach, teil, f, t).catch(() => undefined);
   // „+ Buch“ schreibt ins zuletzt benutzte Feld dieses Blocks
@@ -198,7 +231,7 @@ function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil:
   if (teil === "HÜ") {
     return (
       <div class="wp-block wp-hue">
-        <span class="wp-titel">Hausübung</span>
+        <div class="zeile zwischen"><span class="wp-titel">Hausübung</span>{schliessen}</div>
         <Feld {...felder("Einfuehrung")} platz="Hausübung dieser Woche" />
         <div class="wp-material zeile eng">{buch("Einfuehrung")}</div>
       </div>
@@ -211,11 +244,12 @@ function Block({ sw, fach, teil, z, stunden }: { sw: number; fach: string; teil:
   return (
     <div class="wp-block">
       {teil === "Zusatz" ? (
-        <span class="wp-titel">Zusatz</span>
+        <div class="zeile zwischen"><span class="wp-titel">Zusatz</span>{schliessen}</div>
       ) : (
         <div class="wp-kopf">
           <span class="wp-titel">{TEIL_NAME[teil]}:</span>
           <Feld {...felder("Thema")} platz="Thema" fett />
+          {schliessen}
         </div>
       )}
       {teil !== "Zusatz" && z?.Thema && <Eingeteilt id={String(z.ID)} stunden={stunden} />}

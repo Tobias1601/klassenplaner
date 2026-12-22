@@ -1,33 +1,36 @@
 /**
- * Ämter/Dienste: frei anpassbar (Name, wie viele Kinder, Ausnahmen) und jede Schulwoche fair verteilt.
+ * Dienste: frei anpassbar (Name, wie viele Kinder, Ausnahmen) und jede Schulwoche fair verteilt.
  * Gespeichert werden nur Kürzel.
  */
 import { useState } from "preact/hooks";
 import { heute, montagDerSW, kurz, schulwoche } from "../../daten/datum";
-import { aemterVerteilen, teile } from "../../daten/klassenLogik";
+import { aemterVerteilen, dienstVerstoesse, dienstZaehlung, teile, type Regel, type RegelArt } from "../../daten/klassenLogik";
 import type { Zeile } from "../../daten/schema";
-import { aendern, alsEinSchritt, loeschen, neu, useTabelle } from "../../daten/store";
+import { aendern, alsEinSchritt, laden, loeschen, neu, useTabelle } from "../../daten/store";
 import { namensliste } from "../../zustand";
 import { Bestaetigen, KinderWahl, kindName, KindSelect, Laden, Seite } from "../gemeinsam";
 import { link } from "../route";
 
+const regelAus = (z: Zeile): Regel => ({ art: String(z.Art) as RegelArt, kinder: teile(z.Kinder), gruppen: teile(z.Gruppen) });
 const aktiveKinder = () => (namensliste.value?.kinder ?? []).filter((k) => k.aktiv).map((k) => k.kuerzel);
 
 export function aktiveAemter(aemter: Zeile[]): Zeile[] {
   return aemter.filter((a) => a.Aktiv !== false).sort((a, b) => Number(a.Reihenfolge ?? 0) - Number(b.Reihenfolge ?? 0));
 }
 
-/** Verteilt die Ämter für eine Schulwoche (vorhandene Einträge dieser Woche werden ersetzt). */
+/** Verteilt die Dienste für eine Schulwoche (vorhandene Einträge dieser Woche werden ersetzt). */
 export async function aemterFuerWoche(sw: number, aemter: Zeile[], dienste: Zeile[]): Promise<void> {
   const liste = aktiveAemter(aemter);
   const verlauf = dienste.map((d) => ({ sw: Number(d.SW), amtId: String(d.AmtID), kinder: teile(d.Kinder) }));
+  const regeln = (await laden("organisation", "Sitzregeln")).map(regelAus);
   const neuVerteilt = aemterVerteilen(
     liste.map((a) => ({ id: String(a.ID), anzahl: Number(a.Anzahl ?? 1), ohne: teile(a.Ohne) })),
     aktiveKinder(),
     verlauf,
     sw,
+    regeln,
   );
-  await alsEinSchritt(`Ämter SW ${sw} verteilt`, async () => {
+  await alsEinSchritt(`Dienste SW ${sw} verteilt`, async () => {
     for (const d of dienste.filter((x) => Number(x.SW) === sw)) await loeschen("organisation", "Dienste", d, true);
     await neu("organisation", "Dienste", neuVerteilt.map((v) => ({ SW: sw, AmtID: v.amtId, Kinder: v.kinder.join("; ") })), true);
   });
@@ -38,11 +41,13 @@ export function Aemter() {
   const dienste = useTabelle("organisation", "Dienste");
   const [sw, setSw] = useState(schulwoche(heute()));
   const [bearbeiten, setBearbeiten] = useState<string | null>(null);
-  if (!aemter || !dienste) return <Laden />;
+  const regelZeilen = useTabelle("organisation", "Sitzregeln");
+  if (!aemter || !dienste || !regelZeilen) return <Laden />;
 
+  const regeln = regelZeilen.map(regelAus);
   const liste = aktiveAemter(aemter);
   const woche = dienste.filter((d) => Number(d.SW) === sw);
-  const amtName = (id: unknown) => String(aemter.find((a) => a.ID === id)?.Name ?? "(gelöschtes Amt)");
+  const amtName = (id: unknown) => String(aemter.find((a) => a.ID === id)?.Name ?? "(gelöschter Dienst)");
 
   const kindSetzen = async (d: Zeile, i: number, kz: string) => {
     const k = teile(d.Kinder);
@@ -52,7 +57,7 @@ export function Aemter() {
   };
 
   const amtDazu = async () => {
-    const name = window.prompt("Name des Amts (z. B. Tafeldienst):", "");
+    const name = window.prompt("Name des Dienstes (z. B. Tafeldienst):", "");
     if (!name?.trim()) return;
     const reihe = Math.max(0, ...aemter.map((a) => Number(a.Reihenfolge ?? 0))) + 1;
     await neu("organisation", "Aemter", [{ Name: name.trim(), Anzahl: 1, Ohne: "", Reihenfolge: reihe, Aktiv: true }]).catch(() => undefined);
@@ -60,7 +65,7 @@ export function Aemter() {
 
   return (
     <Seite
-      titel="Ämter"
+      titel="Dienste"
       aktionen={
         <>
           <button type="button" class="knopf" onClick={() => setSw(sw - 1)} aria-label="Woche davor">←</button>
@@ -71,17 +76,17 @@ export function Aemter() {
     >
       <section class="karte">
         <h2 class="zeile zwischen">
-          Ämter in SW {sw}
+          Dienste in SW {sw}
           {liste.length > 0 && (
             <button type="button" class="knopf klein-knopf" onClick={() => void aemterFuerWoche(sw, aemter, dienste).catch(() => undefined)}>
-              {woche.length ? "🎲 Neu verteilen" : "Ämter verteilen"}
+              {woche.length ? "🎲 Neu verteilen" : "Dienste verteilen"}
             </button>
           )}
         </h2>
         {!liste.length ? (
-          <p class="leise">Noch keine Ämter. Lege unten welche an.</p>
+          <p class="leise">Noch keine Dienste. Lege unten welche an.</p>
         ) : !woche.length ? (
-          <p class="leise">Für diese Woche sind die Ämter noch nicht verteilt. „Ämter verteilen“ nimmt zuerst die Kinder, die am längsten nicht dran waren.</p>
+          <p class="leise">Für diese Woche sind die Dienste noch nicht verteilt. „Dienste verteilen“ lost sie fair aus.</p>
         ) : (
           <ul class="aemter-liste">
             {woche
@@ -89,6 +94,9 @@ export function Aemter() {
               .map((d) => (
                 <li key={String(d.ID)}>
                   <strong>{amtName(d.AmtID)}</strong>
+                  {dienstVerstoesse(teile(d.Kinder), regeln).map(([a, b]) => (
+                    <span key={a + b} class="etikett warn">{kindName(a)} und {kindName(b)} nicht zusammen</span>
+                  ))}
                   <span class="zeile eng">
                     {teile(d.Kinder).map((kz, i) => (
                       <KindSelect key={i} wert={kz} leer="– niemand –" onChange={(k) => void kindSetzen(d, i, k)} />
@@ -106,13 +114,15 @@ export function Aemter() {
               ))}
           </ul>
         )}
-        <p class="leise klein">Tauschen: Kind im Auswahlfeld ändern. Beim Verteilen bekommt niemand zwei Ämter und niemand dasselbe Amt wie in der Woche davor, solange es anders geht.</p>
+        <p class="leise klein">Zufällig, aber fair: Zuerst kommen die Kinder dran, die am seltensten einen Dienst hatten, und sie bekommen einen, den sie noch nicht hatten. Kinder, die laut <a href={link("sitzplan")}>Sitzplan-Regeln</a> nicht zusammen sitzen sollen, teilen sich keinen Dienst. Tauschen: Kind im Auswahlfeld ändern.</p>
       </section>
+
+      {liste.length > 0 && <Uebersicht liste={liste} dienste={dienste} />}
 
       <section class="karte">
         <h2 class="zeile zwischen">
-          Ämter anpassen
-          <button type="button" class="knopf klein-knopf" onClick={() => void amtDazu()}>+ Amt</button>
+          Dienste anpassen
+          <button type="button" class="knopf klein-knopf" onClick={() => void amtDazu()}>+ Dienst</button>
         </h2>
         <ul class="aemter-liste">
           {[...aemter]
@@ -122,7 +132,7 @@ export function Aemter() {
                 <input
                   class="amt-name"
                   value={String(a.Name ?? "")}
-                  aria-label="Name des Amts"
+                  aria-label="Name des Dienstes"
                   onChange={(e) => void aendern("organisation", "Aemter", a, { Name: (e.target as HTMLInputElement).value.trim() }, true).catch(() => undefined)}
                 />
                 <label class="zeile eng klein">
@@ -147,7 +157,7 @@ export function Aemter() {
                 <button type="button" class={"knopf klein-knopf" + (bearbeiten === a.ID ? " an" : "")} onClick={() => setBearbeiten(bearbeiten === a.ID ? null : String(a.ID))}>
                   Ausnahmen{teile(a.Ohne).length ? ` (${teile(a.Ohne).length})` : ""}
                 </button>
-                <Bestaetigen klasse="knopf klein-knopf leise-knopf" frage={`Amt „${a.Name}“ löschen?`} onJa={() => void loeschen("organisation", "Aemter", a).catch(() => undefined)}>
+                <Bestaetigen klasse="knopf klein-knopf leise-knopf" frage={`Dienst „${a.Name}“ löschen?`} onJa={() => void loeschen("organisation", "Aemter", a).catch(() => undefined)}>
                   ✕
                 </Bestaetigen>
                 {bearbeiten === a.ID && (
@@ -164,7 +174,34 @@ export function Aemter() {
   );
 }
 
-/** Kleine Karte für „Heute“: Ämter dieser Woche. */
+/** Wer hatte welchen Dienst schon wie oft? */
+function Uebersicht({ liste, dienste }: { liste: Zeile[]; dienste: Zeile[] }) {
+  const zahl = dienstZaehlung(dienste.map((d) => ({ sw: Number(d.SW), amtId: String(d.AmtID), kinder: teile(d.Kinder) })));
+  return (
+    <details class="karte dienst-uebersicht">
+      <summary><strong>Wer war schon dran?</strong></summary>
+      <div class="tabelle-rahmen">
+        <table>
+          <thead><tr><th>Kind</th>{liste.map((a) => <th key={String(a.ID)}>{String(a.Name)}</th>)}<th>gesamt</th></tr></thead>
+          <tbody>
+            {aktiveKinder().map((k) => {
+              const n = liste.map((a) => zahl.get(k)?.get(String(a.ID)) ?? 0);
+              return (
+                <tr key={k}>
+                  <th>{kindName(k)}</th>
+                  {n.map((x, i) => <td key={i} class={x ? "" : "leise"}>{x ? `${x}×` : teile(liste[i].Ohne).includes(k) ? "–" : "noch nie"}</td>)}
+                  <td><strong>{n.reduce((a, b) => a + b, 0)}</strong></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+/** Kleine Karte für „Heute“: Dienste dieser Woche. */
 export function AemterKarte() {
   const aemter = useTabelle("organisation", "Aemter");
   const dienste = useTabelle("organisation", "Dienste");
@@ -175,7 +212,7 @@ export function AemterKarte() {
   return (
     <section class="karte">
       <h2>
-        <a href={link("aemter")}>Ämter SW {sw}</a>
+        <a href={link("aemter")}>Dienste SW {sw}</a>
       </h2>
       {!woche.length ? (
         <p class="leise klein">

@@ -95,3 +95,18 @@ export function buecherFuer(buecher: Buch[], fach: string): Buch[] {
   const eigene = buecher.filter((b) => b.fach === fach);
   return eigene.length ? eigene : buecher;
 }
+
+/** feste Reihenfolge: FF blau, pink, grün, orange, lila (Lernwörterheft); Alles Klar A, B, Heft; Rest danach */
+const REIHE: [RegExp, string | null][] = [
+  [/^FF[\s_]*blau/i, "#3b82f6"],
+  [/^FF[\s_]*pink/i, "#ec4899"],
+  [/^FF[\s_]*grün/i, "#22a35a"],
+  [/^FF[\s_]*orange/i, "#f28c28"],
+  [/^FF\b.*(lila|Lernwörterheft)|^FF[\s_]*lila/i, "#8b5cf6"],
+  [/^(AK_|Alles Klar.*)A$/i, null],
+  [/^(AK_|Alles Klar.*)B$/i, null],
+  [/^(AK_|Alles Klar.*)Heft$/i, null],
+];
+const stelle = (titel: string) => REIHE.findIndex(([r]) => r.test(titel.normalize("NFC")));
+export const buchReihe = (titel: string): number => (stelle(titel) < 0 ? REIHE.length : stelle(titel));
+export const buchFarbe = (titel: string): string | null => REIHE[stelle(titel)]?.[1] ?? null;

@@ -71,8 +71,10 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   jahr: [f("sw", "Schulwochen", true), f("pl", "1_Übersicht.xlsx"), f("lb", "2_Lernbegleitung.xlsx")],
   sw: [f("sw13", "SW13", true)],
   sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
-  klasse: [f("p4d", "1_ongoing", true), f("kd", "2_Deutsch", true)],
-  kd: [f("kdl", "Lernwörtersätze", true)],
+  aes: [f("alteklasse", "P3D Demo", true), f("klasse", "P4D Demo", true)],
+  klasse: [f("p4d", "1_ongoing", true), f("kd", "2_Deutsch", true), f("km", "2_Mathematik", true)],
+  km: [f("bm", "2_Alles Klar 4", true)],
+  kd: [f("bd", "2_Flex und Flora 4", true), f("kdl", "Lernwörtersätze", true)],
   kdl: [f("lwd", "Lernwörtersätze.docx")],
   mat: [f("pm", "Periodenplan Mathematik Demo.docx"), f("pd", "Periodenplan Deutsch Demo.docx"), f("pmpdf", "Periodenplan Mathematik Demo.pdf"), f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
   meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true), f("rp", "Raumplan Demo.xlsx")],
@@ -190,7 +192,7 @@ export class DemoSpeicher implements Speicher {
     this.daten.get("verknuepfungen/Verknuepfungen")!.push(
       mitMeta({ ID: "vk-g5", ZielTyp: "Kind", ZielID: "K01", DriveItemId: null, Name: "D-Ansagen", Pfad: null, MimeTyp: null, Titel: "D-Ansagen", Url: tab(0) .replace("#gid=0", "") }, "Import"),
     );
-    // erfundene Ämter und Sitzplan-Regeln
+    // erfundene Dienste und Sitzplan-Regeln
     this.daten.get("organisation/Aemter")!.push(
       ...[
         ["am-tafel", "Tafeldienst", 2, "", 1],
@@ -326,7 +328,11 @@ export class DemoSpeicher implements Speicher {
   }
 
   async klassenOrdner(): Promise<DateiEintrag> {
-    return f("klasse", "Klasse Demo", true);
+    return f("klasse", "P4D Demo", true);
+  }
+
+  async klassenPfad(): Promise<DateiEintrag[]> {
+    return [f("aes", "Schule Demo", true), f("klasse", "P4D Demo", true)];
   }
 
   async dateienSuchen(text: string): Promise<DateiEintrag[]> {

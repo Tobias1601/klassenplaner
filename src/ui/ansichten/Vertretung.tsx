@@ -81,7 +81,7 @@ export function Vertretung({ datum }: { datum?: string }) {
         </table>
         <div class="vertretung-hinweise">
           <h3>Hinweise</h3>
-          <textarea rows={4} value={hinweise} placeholder="z. B. Pausenaufsicht, Ämter, wo das Material liegt … (wird nicht gespeichert)" onInput={(e) => setHinweise((e.target as HTMLTextAreaElement).value)} />
+          <textarea rows={4} value={hinweise} placeholder="z. B. Pausenaufsicht, Dienste, wo das Material liegt … (wird nicht gespeichert)" onInput={(e) => setHinweise((e.target as HTMLTextAreaElement).value)} />
           <div class="nur-druck vertretung-text">{hinweise}</div>
         </div>
         <p class="klein leise">Danke fürs Vertreten! Bitte kurz notieren, was geschafft wurde:</p>
