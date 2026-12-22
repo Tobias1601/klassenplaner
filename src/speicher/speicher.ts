@@ -42,6 +42,8 @@ export interface Speicher {
   dateiLink(datei: DateiSchluessel): Promise<string | null>;
   /** Inhalt eines Ordners (Ordner zuerst, dann nach Name). */
   dateienIn(ziel: OrdnerZiel): Promise<DateiEintrag[]>;
+  /** Klassenordner = eine Ebene über dem Datenordner; ist der nicht erreichbar, der Datenordner selbst. */
+  klassenOrdner(): Promise<DateiEintrag>;
   /** Suche über eigene und freigegebene Dateien. */
   dateienSuchen(text: string): Promise<DateiEintrag[]>;
   /**

@@ -62,7 +62,7 @@ export function Einrichtung() {
           <div class="wahl-karte">
             <h2>Ordner wählen</h2>
             <p class="leise">
-              Unter „Meine Dateien“ durchklicken und „Diesen Ordner wählen“. Ein Ordner, den dir jemand freigegeben hat, steht unter „Für mich freigegeben“.
+              Unter „Meine Dateien“ durchklicken und „Diesen Ordner wählen“. Ein Ordner, den dir jemand freigegeben hat, steht unter „Für mich freigegeben“. Fehlt er dort: „Link einfügen“ und den Freigabe-Link aus der E-Mail verwenden.
             </p>
             <OrdnerWaehlen text="Ordner wählen" haupt />
           </div>

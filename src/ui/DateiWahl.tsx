@@ -95,6 +95,19 @@ export function DateiWahl(p: {
     }
   };
 
+  /** Freigabe-Link eines Ordners öffnen und dort weiterblättern („Für mich freigegeben“ ist nicht immer vollständig) */
+  const linkOrdner = async () => {
+    setFehler("");
+    try {
+      const o = await s?.dateiZuAdresse(linkUrl.trim());
+      if (!o) return setFehler("Dieser Link lässt sich nicht öffnen. Ist der Ordner für dein Schulkonto freigegeben?");
+      setQuelle("geteilt");
+      setPfad([{ ...o, name: "Freigegebener Ordner" }]);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const linkOk = /^https:\/\/\S+$/.test(linkUrl.trim());
 
   return (
@@ -139,21 +152,23 @@ export function DateiWahl(p: {
             class="stapel"
             onSubmit={(e) => {
               e.preventDefault();
+              if (linkOk && p.ordnerWahl) return void linkOrdner();
               if (linkOk) p.onWahl(linkTitel.trim() || dateiName(linkUrl.trim()), linkUrl.trim());
             }}
           >
-            <p class="leise klein">Adresse aus OneDrive („Link kopieren“), Teams, Google Drive oder einer Webseite einfügen.</p>
+            <p class="leise klein">{p.ordnerWahl ? "Freigabe-Link des Ordners aus der E-Mail einfügen, dann bis zum Datenordner klicken. " : ""}Adresse aus OneDrive („Link kopieren“), Teams, Google Drive oder einer Webseite einfügen.</p>
             <label class="feld">
               Adresse
               <input type="url" placeholder="https://…" value={linkUrl} onInput={(e) => setLinkUrl((e.target as HTMLInputElement).value)} autoFocus />
             </label>
-            <label class="feld">
+            {fehler && <p class="fehler-text">{fehler}</p>}
+            {!p.ordnerWahl && <label class="feld">
               Anzeigename (optional)
               <input type="text" placeholder="z. B. Arbeitsblatt Igel" value={linkTitel} onInput={(e) => setLinkTitel((e.target as HTMLInputElement).value)} />
-            </label>
+            </label>}
             <div class="zeile">
               <button type="submit" class="knopf haupt" disabled={!linkOk}>
-                Einfügen
+                {p.ordnerWahl ? "Ordner öffnen" : "Einfügen"}
               </button>
               {linkUrl && !linkOk && <span class="leise klein">Die Adresse muss mit https:// beginnen.</span>}
             </div>

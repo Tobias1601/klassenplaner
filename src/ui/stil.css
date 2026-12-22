@@ -859,3 +859,10 @@ html.beamer .kopf { box-shadow: inset 0 -3px 0 var(--warn-grund); }
   .docx-blatt { background: #fff; color: #111; border: 0; --linie-dokument: #888; }
   .docx-tabelle td.gefaerbt { background: var(--zf); color: #111; }
 }
+/* Lernwörter aus Word, Ordner-Karte */
+.lw-zeile.lesen { align-items: baseline; padding: 0.15rem 0; }
+.lw-quelle { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.lw-quelle:empty { display: none; }
+.ordner-karte { margin-top: 1rem; }
+.ordner-karte.ziehen { outline: 2px dashed var(--akzent); }
+.ordner-karte a.datei-zeile { color: inherit; text-decoration: none; }

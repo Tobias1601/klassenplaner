@@ -12,7 +12,9 @@ export interface DriveItem {
   webUrl?: string;
   folder?: unknown;
   file?: { mimeType?: string };
-  parentReference?: { driveId?: string; path?: string };
+  parentReference?: { driveId?: string; id?: string; path?: string };
+  /** gesetzt beim obersten Ordner eines OneDrive */
+  root?: unknown;
   /** gesetzt bei geteilten Elementen und Verknüpfungen */
   remoteItem?: {
     id: string;

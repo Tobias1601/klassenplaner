@@ -5,6 +5,7 @@ import type { Zeile } from "../../daten/schema";
 import { loeschen, neu, schuetzen, useTabelle } from "../../daten/store";
 import type { DateiEintrag } from "../../speicher/speicher";
 import { DateiWahl } from "../DateiWahl";
+import { OrdnerKarte } from "../OrdnerKarte";
 import { appAdresse, Laden, odOeffnen, Seite, Txt } from "../gemeinsam";
 import { nichtWiederImportieren } from "../importMerken";
 import { link } from "../route";
@@ -73,6 +74,7 @@ export function Links() {
           </section>
         ))}
       </div>
+      <OrdnerKarte />
       {waehlen && <DateiWahl onWahl={(t, u, e) => void anheften(t, u, e)} schliessen={() => setWaehlen(false)} />}
     </Seite>
   );

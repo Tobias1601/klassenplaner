@@ -6,13 +6,14 @@
  */
 import { useEffect, useState } from "preact/hooks";
 import { heute, schulwoche } from "../daten/datum";
-import { aendern, aktuell, neu, useTabelle, zumBearbeiten } from "../daten/store";
+import { aendern, neu, useTabelle, zumBearbeiten } from "../daten/store";
 import { base64, istSchrift, schriftFamilie, schriftFormat } from "../daten/schriften";
 import { istWerkzeug, neuesteVersionen, werkzeugName } from "../daten/werkzeuge";
 import type { DateiEintrag } from "../speicher/speicher";
 import { melden, speicher } from "../zustand";
 import { DateiWahl } from "./DateiWahl";
 import { lernwoerterDerWoche } from "./Wochenplan";
+import { aktuelleLernwoerter, useLernwoerter } from "./wortDatei";
 
 export const WERKZEUGE_LISTE = "Werkzeuge";
 type Ort = { driveId: string; id: string; name: string };
@@ -56,7 +57,7 @@ function kanalOeffnen() {
 export function werkzeugDaten() {
   const datum = heute();
   const sw = schulwoche(datum);
-  const alle = aktuell("planer", "Lernwoerter");
+  const alle = aktuelleLernwoerter();
   const woche = (w: number) => ({
     sw: w,
     liste: lernwoerterDerWoche(alle, w).map((z) => ({ wort: zumBearbeiten(String(z.Wort ?? "")), satz: zumBearbeiten(String(z.Satz ?? "")) })),
@@ -90,7 +91,7 @@ async function laden(e: DateiEintrag): Promise<void> {
 
 export function Werkzeuge({ gross = false }: { gross?: boolean }) {
   const listen = useTabelle("einstellungen", "Listen");
-  useTabelle("planer", "Lernwoerter"); // geladen halten für die Übergabe an die Werkzeuge
+  useLernwoerter(); // geladen halten für die Übergabe an die Werkzeuge
   const gemerkt = (listen ?? []).find((l) => l.Liste === WERKZEUGE_LISTE);
   const ort: Ort | null = gemerkt ? (([driveId, id, name]) => ({ driveId, id, name }))(String(gemerkt.Wert).split("\t")) : null;
   const [waehlen, setWaehlen] = useState(false);

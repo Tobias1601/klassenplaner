@@ -71,6 +71,9 @@ const DEMO_ORDNER: Record<string, DateiEintrag[]> = {
   jahr: [f("sw", "Schulwochen", true), f("pl", "1_Übersicht.xlsx"), f("lb", "2_Lernbegleitung.xlsx")],
   sw: [f("sw13", "SW13", true)],
   sw13: [f("a1", "Igel im Herbst – Lesetext.pdf"), f("a2", "Satzglieder Tafelbild.pptx")],
+  klasse: [f("p4d", "1_ongoing", true), f("kd", "2_Deutsch", true)],
+  kd: [f("kdl", "Lernwörtersätze", true)],
+  kdl: [f("lwd", "Lernwörtersätze.docx")],
   mat: [f("pm", "Periodenplan Mathematik Demo.docx"), f("pd", "Periodenplan Deutsch Demo.docx"), f("pmpdf", "Periodenplan Mathematik Demo.pdf"), f("m1", "Wald-Projekt Laubbäume.pptx"), f("m2", "Kopfrechnen Blitzrunde.docx"), f("m3", "Elternbrief Dezember.docx")],
   meine: [f("schule", "Schule", true), f("u", "Unterricht", true), f("p4dl", "P4D-Planer", true), f("alt", "Alte Sheets", true), f("wz", "Apps", true), f("gd", "Google Drive Kopie", true), f("rp", "Raumplan Demo.xlsx")],
   wz: [f("wz1", "Klassen_Timer_v3.html"), f("wz2", "Heft-Editor.html"), f("wz3", "Anleitung.pdf")],
@@ -322,6 +325,10 @@ export class DemoSpeicher implements Speicher {
     return sortiert(DEMO_ORDNER[id] ?? []);
   }
 
+  async klassenOrdner(): Promise<DateiEintrag> {
+    return f("klasse", "Klasse Demo", true);
+  }
+
   async dateienSuchen(text: string): Promise<DateiEintrag[]> {
     const t = text.toLowerCase();
     return Object.values(DEMO_ORDNER)
@@ -374,6 +381,10 @@ export class DemoSpeicher implements Speicher {
   async dateiInhalt(o: { driveId: string; id: string }): Promise<Blob> {
     await new Promise((r) => setTimeout(r, 200));
     const name = Object.values(DEMO_ORDNER).flat().find((e) => e.id === o.id)?.name ?? "Werkzeug";
+    if (o.id === "lwd") {
+      const zeilen = ["SW 15 / KW 52", "der Schlitten: Der Schlitten steht im Keller.", "leise: Sie flüstert: „Sei leise!“", "SW 18 / KW 2", "der Drache: Der Drache fliegt hoch."];
+      return new Blob([zipSync({ "word/document.xml": strToU8(`<w:document><w:body>${zeilen.map((z) => `<w:p><w:r><w:t>${z}</w:t></w:r></w:p>`).join("")}</w:body></w:document>`) }) as Uint8Array<ArrayBuffer>]);
+    }
     if (o.id === "pmpdf") return new Blob([DEMO_PDF], { type: "application/pdf" });
     if (o.id === "pm" || o.id === "pd") return new Blob([demoPeriodenplan(o.id === "pm" ? "M" : "D") as Uint8Array<ArrayBuffer>]);
     const html = `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>${name}</title>` +

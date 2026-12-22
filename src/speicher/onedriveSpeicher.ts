@@ -347,6 +347,23 @@ export class OneDriveSpeicher implements Speicher {
     return sortiert(liste(alle));
   }
 
+  async klassenOrdner(): Promise<DateiEintrag> {
+    const d = await this.sicher();
+    const daten = await this.g.json<DriveItem>(d.adresse(""));
+    const oben = daten.parentReference?.id;
+    if (oben) {
+      try {
+        const x = await this.g.json<DriveItem>(d.elementAdresse(oben));
+        const e = x.root ? null : eintrag(x);
+        if (e) return e;
+      } catch (e) {
+        // nur der Datenordner ist freigegeben
+        if (!(e instanceof GraphFehler && (e.status === 403 || e.status === 404))) throw e;
+      }
+    }
+    return eintrag(daten)!;
+  }
+
   async dateienSuchen(text: string): Promise<DateiEintrag[]> {
     const q = encodeURIComponent(text.replace(/'/g, "''"));
     const r = await this.g.json<{ value: DriveItem[] }>(`/me/drive/search(q='${q}')?$top=50`);

@@ -1,4 +1,5 @@
 /** Suche über alles (Cmd/Strg+K): Themen, Stunden, Aufgaben, Termine, Material, Links, Bücher, Lernwörter – im Beamer-Modus ohne Beobachtungen. */
+import { useLernwoerter } from "./wortDatei";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { mitWochentag, schulwoche } from "../daten/datum";
 import { ausschnitt, passt } from "../daten/suche";
@@ -29,7 +30,7 @@ export function Suche({ schliessen }: { schliessen: () => void }) {
   const wochenplan = useTabelle("planer", "Wochenplan") ?? [];
   const stunden = useTabelle("planer", "Stunden") ?? [];
   const termine = useTabelle("planer", "Termine") ?? [];
-  const lernwoerter = useTabelle("planer", "Lernwoerter") ?? [];
+  const lernwoerter = useLernwoerter() ?? [];
   const aufgaben = useTabelle("organisation", "Aufgaben") ?? [];
   const verkn = useTabelle("verknuepfungen", "Verknuepfungen") ?? [];
   const schnell = useTabelle("einstellungen", "Schnellzugriff") ?? [];

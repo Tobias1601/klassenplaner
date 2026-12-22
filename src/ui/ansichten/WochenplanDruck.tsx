@@ -4,13 +4,14 @@ import { kurz, montagDerSW, plusTage } from "../../daten/datum";
 import { useTabelle } from "../../daten/store";
 import { Laden, Seite, useFaecher } from "../gemeinsam";
 import { link } from "../route";
+import { useLernwoerter } from "../wortDatei";
 
 const AUFGABEN = ["Aufgabe1", "Aufgabe2", "Aufgabe3", "Aufgabe4", "Aufgabe5"];
 const TEIL_REIHE = ["1", "2", "3", "Zusatz", "HÜ"];
 
 export function WochenplanDruck({ sw }: { sw: number }) {
   const wochenplan = useTabelle("planer", "Wochenplan");
-  const lernwoerter = useTabelle("planer", "Lernwoerter");
+  const lernwoerter = useLernwoerter();
   const faecher = useFaecher();
   const [aus, setAus] = useState<string[]>([]);
   const [kontrolle, setKontrolle] = useState(true);

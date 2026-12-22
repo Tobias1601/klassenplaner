@@ -20,6 +20,8 @@ import { fachFarbe } from "./farben";
 import { DateiLink, useAutoHoehe, useFaecher } from "./gemeinsam";
 import { Verknuepfungen } from "./Verknuepfungen";
 import { ChatEinfuegen } from "./ChatEinfuegen";
+import { DateiWahl } from "./DateiWahl";
+import { aktuelleLernwoerter, useLernwoerter, wortDatei, wortDateiWaehlen, wortStand } from "./wortDatei";
 import { alleBuecher, anhaengen, buchTeile, BuchWahl, BuecherEinrichten } from "./Buecher";
 
 export const TEILE = ["1", "2", "3", "Zusatz", "HÜ"] as const;
@@ -331,7 +333,8 @@ export function lernwoerterDerWoche(alle: Zeile[], sw: number): Zeile[] {
 }
 
 function Lernwoerter({ sw }: { sw: number }) {
-  const alle = useTabelle("planer", "Lernwoerter");
+  const alle = useLernwoerter();
+  const [waehlen, setWaehlen] = useState(false);
   const [einfuegen, setEinfuegen] = useState(false);
   const [text, setText] = useState("");
   useEffect(() => {
@@ -340,6 +343,18 @@ function Lernwoerter({ sw }: { sw: number }) {
   }, [sw]);
   if (!alle) return null;
   const liste = lernwoerterDerWoche(alle, sw);
+  // Woche ohne eigene Einträge → kommt direkt aus der Word-Datei
+  const ausDatei = liste.some((z) => z.AusDatei === true);
+  const datei = wortDatei.value;
+  const inDatei = datei?.wochen.get(sw)?.length ?? 0;
+  const anpassen = () =>
+    void neu("planer", "Lernwoerter", liste.map((z) => ({ SW: sw, Nr: z.Nr, Wort: schuetzen(String(z.Wort ?? "")) || null, Satz: schuetzen(String(z.Satz ?? "")) || null })), true).catch(() => undefined);
+  const zurueckZurDatei = async () => {
+    if (!window.confirm(`Die ${liste.length} Lernwörter dieser Woche im Planer entfernen und wieder die ${inDatei} aus „${datei!.name}“ zeigen?`)) return;
+    await alsEinSchritt("Lernwörter wieder aus Word", async () => {
+      for (const z of liste) await loeschen("planer", "Lernwoerter", z, true);
+    }).catch(() => undefined);
+  };
   const naechste = liste.reduce((n, z) => Math.max(n, Number(z.Nr) || 0), 0) + 1;
   const klar = () => liste.map((z) => ({ wort: zumBearbeiten(String(z.Wort ?? "")), satz: zumBearbeiten(String(z.Satz ?? "")) }));
 
@@ -377,9 +392,15 @@ function Lernwoerter({ sw }: { sw: number }) {
       <div class="zeile">
         <span class="wp-titel">Lernwörter{liste.length ? ` (${liste.length})` : ""}</span>
         <span class="zeile eng">
-          <button type="button" class="knopf klein-knopf leise-knopf" onClick={() => setEinfuegen(!einfuegen)} title="Viele Wörter auf einmal einfügen">
-            Liste einfügen
-          </button>
+          {ausDatei ? (
+            <button type="button" class="knopf klein-knopf leise-knopf" onClick={anpassen} title="Nur diese Woche im Planer ändern – die Word-Datei bleibt, wie sie ist">
+              Hier anpassen
+            </button>
+          ) : (
+            <button type="button" class="knopf klein-knopf leise-knopf" onClick={() => setEinfuegen(!einfuegen)} title="Viele Wörter auf einmal einfügen">
+              Liste einfügen
+            </button>
+          )}
           {liste.length > 0 && (
             <button type="button" class="knopf klein-knopf leise-knopf" onClick={() => void kopieren()} title="Im Format „die Jacke: Satz …“ kopieren">
               für Timer kopieren
@@ -387,7 +408,24 @@ function Lernwoerter({ sw }: { sw: number }) {
           )}
         </span>
       </div>
-      {einfuegen && (
+      <p class="leise klein lw-quelle">
+        {datei && (ausDatei || inDatei > 0) && (
+          <>{ausDatei ? "aus " : "im Planer angepasst · "}<DateiLink titel={datei.name} url={datei.url} name={datei.name} /></>
+        )}
+        {!ausDatei && inDatei > 0 && liste.length > 0 && <button type="button" class="link-knopf" onClick={() => void zurueckZurDatei()}>wieder aus Word nehmen</button>}
+        {datei && !inDatei && !liste.length && <>In „{datei.name}“ steht nichts für SW {sw}. </>}
+        {wortStand.value === "fehler" && "Die Word-Datei ist gerade nicht lesbar. "}
+        {(wortStand.value === "fehlt" || wortStand.value === "fehler") && <button type="button" class="link-knopf" onClick={() => setWaehlen(true)}>Word-Datei wählen</button>}
+      </p>
+      {waehlen && (
+        <DateiWahl titel="Word-Datei mit den Lernwörtern wählen" ohneHochladen start="meine" schliessen={() => setWaehlen(false)}
+          onWahl={(_t, _u, e) => {
+            if (!e || !/\.docx$/i.test(e.name)) return melden("fehler", "Bitte eine Word-Datei (.docx) aus dem OneDrive wählen.");
+            setWaehlen(false);
+            void wortDateiWaehlen(e).catch(() => undefined);
+          }} />
+      )}
+      {einfuegen && !ausDatei && (
         <div class="lw-einfuegen">
           <textarea rows={5} class="wp-feld" value={text} placeholder={"die Jacke: Der Knopf der Jacke ist abgerissen.\nteilen: Wir teilen uns den Kuchen."}
             aria-label="Lernwörter einfügen, eine Zeile pro Wort" onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
@@ -399,8 +437,16 @@ function Lernwoerter({ sw }: { sw: number }) {
         </div>
       )}
       <div class="lw-liste">
-        {liste.map((z, i) => <LwZeile key={String(z.ID)} z={z} nr={i + 1} />)}
-        <LwNeu key={`neu-${sw}-${naechste}`} sw={sw} nr={naechste} anzeigeNr={liste.length + 1} />
+        {ausDatei
+          ? liste.map((z, i) => (
+              <div key={String(z.ID)} class="lw-zeile lesen">
+                <span class="lw-nr leise">{i + 1}.</span>
+                <strong>{String(z.Wort)}</strong>
+                <span>{String(z.Satz)}</span>
+              </div>
+            ))
+          : liste.map((z, i) => <LwZeile key={String(z.ID)} z={z} nr={i + 1} />)}
+        {!ausDatei && <LwNeu key={`neu-${sw}-${naechste}`} sw={sw} nr={naechste} anzeigeNr={liste.length + 1} />}
       </div>
     </div>
   );
@@ -492,7 +538,7 @@ function AusSheet({ sw }: { sw: number }) {
         if (alt) aenderungen.push({ alt, werte });
         else neue.push({ SW: sw, Fach: t.fach, Teil: t.teil, ...Object.fromEntries(FELDER.map((f) => [f, null])), ...werte });
       }
-      const lwDa = lernwoerterDerWoche(aktuell("planer", "Lernwoerter"), sw).length > 0;
+      const lwDa = lernwoerterDerWoche(aktuelleLernwoerter(), sw).length > 0;
       const lw = lwDa ? [] : sheet.lernwoerter;
       if (!felder && !lw.length) {
         melden("info", `Alles aus „${datei.name}“ steht schon in der App.`);
